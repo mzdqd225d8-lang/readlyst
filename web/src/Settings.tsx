@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { ArrowUpCircle, Bell, Bookmark, Check as CheckIcon, CircleHelp, Compass, Download, ExternalLink, Library, LogOut, Radar, RefreshCw, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useParams } from 'react-router';
-import { api, client, type Check, type Settings, type SettingsPage as Page, type State, type Version } from './api.ts';
+import { api, client, mustReenter, type Check, type Settings, type SettingsPage as Page, type State, type Version } from './api.ts';
 import { Problem, Spinner } from './parts.tsx';
 import { Plugins } from './Plugins.tsx';
 
@@ -36,10 +36,11 @@ const MESSAGES = [['ready', 'A book is ready to import'], ['needs', 'A request n
 export function useServices(page: Page, onTested?: (group: Group, ok: boolean) => void) {
   const [draft, setDraft] = useState<Draft>(page.settings as unknown as Draft);
   const set = (group: Group, key: string, value: unknown) => setDraft((d) => ({ ...d, [group]: { ...d[group], [key]: value } }));
-  const field = (group: Group, key: string, label: string, extra: { type?: string; placeholder?: string; hint?: ReactNode } = {}) => (
-    <label>{label}<input type={extra.type ?? 'text'} value={String(draft[group]![key] ?? '')} placeholder={extra.placeholder} autoComplete={extra.type === 'password' ? 'new-password' : 'off'} spellCheck={false}
-      onFocus={(e) => { if (extra.type === 'password') e.target.select(); }} onChange={(e) => set(group, key, e.target.value)} />{extra.hint && <small>{extra.hint}</small>}</label>
-  );
+  const field = (group: Group, key: string, label: string, extra: { type?: string; placeholder?: string; hint?: ReactNode } = {}) => {
+    const again = mustReenter(draft[group]![key], (page.settings as unknown as Draft)[group]!.url, draft[group]!.url);
+    return <label>{label}<input type={extra.type ?? 'text'} value={again ? '' : String(draft[group]![key] ?? '')} placeholder={again ? 'Enter it again for the new address' : extra.placeholder} autoComplete={extra.type === 'password' ? 'new-password' : 'off'} spellCheck={false}
+      onFocus={(e) => { if (extra.type === 'password') e.target.select(); }} onChange={(e) => set(group, key, e.target.value)} />{extra.hint && <small>{extra.hint}</small>}</label>;
+  };
   const { folders } = page;
   const card = { draft, onTested, onSaved: (saved: Settings, group: Group) => setDraft((d) => ({ ...d, [group]: saved[group] as unknown as Record<string, unknown> })) };
   const cards = {

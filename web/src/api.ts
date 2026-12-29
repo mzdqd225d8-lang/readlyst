@@ -58,3 +58,8 @@ export const client = new QueryClient({
 });
 /** Everything that shows a book's status goes stale together. */
 export const refreshBooks = () => client.invalidateQueries({ predicate: (q) => !['settings', 'state', 'plugins'].includes(String(q.queryKey[0])) });
+
+const SAVED_SECRET = '••••••••';
+const plain = (url: unknown) => String(url ?? '').trim().replace(/^http:\/\//i, '').replace(/\/+$/, '').toLowerCase();
+/** The server forgets a saved key when its address changes, so the form shows that before it is saved. */
+export const mustReenter = (secret: unknown, savedUrl: unknown, url: unknown): boolean => secret === SAVED_SECRET && plain(savedUrl) !== plain(url);

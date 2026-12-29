@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Check, ExternalLink, Plug, RefreshCw, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { api, client, type Plugin, type PluginCheck } from './api.ts';
+import { api, client, mustReenter, type Plugin, type PluginCheck } from './api.ts';
 import { Dialog, Problem, Spinner } from './parts.tsx';
 
 const reload = () => client.invalidateQueries({ queryKey: ['plugins'] });
@@ -49,6 +49,7 @@ function PluginRow({ plugin: p }: { plugin: Plugin }) {
   const update = useMutation({ mutationFn: () => api<{ message: string }>(`${path}/update`, 'POST', {}), onSettled: reload });
   const remove = useMutation({ mutationFn: () => api(path, 'DELETE'), onSettled: reload });
   const option = (key: string, value: unknown) => setDraft({ ...draft, options: { ...draft.options, [key]: value } });
+  const again = mustReenter(draft.credential, p.baseUrl, draft.baseUrl);
   const error = toggle.error ?? update.error ?? remove.error;
   return (
     <div className="plugin">
@@ -63,7 +64,7 @@ function PluginRow({ plugin: p }: { plugin: Plugin }) {
         {removing ? <><button className="quiet danger" disabled={remove.isPending} onClick={() => remove.mutate()}>Remove it and its settings</button><button className="quiet" onClick={() => setRemoving(false)}>Keep it</button></> : <button className="quiet" onClick={() => setRemoving(true)}><Trash2 size={14} aria-hidden />Remove</button>}</div>
       {open && <form className="plugin-form" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         <label>Address<input value={draft.baseUrl} onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })} spellCheck={false} required />{p.info.baseUrlHint && <small>{p.info.baseUrlHint}</small>}</label>
-        {p.info.requiresCredential && <label>{p.info.credentialLabel}<input type="password" autoComplete="new-password" value={draft.credential} onFocus={(e) => e.target.select()} onChange={(e) => setDraft({ ...draft, credential: e.target.value })} /></label>}
+        {p.info.requiresCredential && <label>{p.info.credentialLabel}<input type="password" autoComplete="new-password" value={again ? '' : draft.credential} placeholder={again ? 'Enter it again for the new address' : undefined} onFocus={(e) => e.target.select()} onChange={(e) => setDraft({ ...draft, credential: e.target.value })} /></label>}
         {p.info.fields.map((f) => {
           const value = draft.options[f.key];
           if (f.type === 'boolean') return <div key={f.key} className="plugin-switch"><label className="switch"><input type="checkbox" checked={value === true} onChange={(e) => option(f.key, e.target.checked)} /><i aria-hidden />{f.label}</label>{f.hint && <small className="muted">{f.hint}</small>}</div>;

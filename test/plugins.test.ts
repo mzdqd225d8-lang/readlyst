@@ -53,6 +53,16 @@ test('a plugin cannot read files, start programs or see the environment', async 
   assert.equal((await plugins.searchPlugin(p, book, 'ebook'))[0]!.title, 'ERR_ACCESS_DENIED,ERR_ACCESS_DENIED,ERR_ACCESS_DENIED,unset');
 });
 
+test('a plugin’s key is not kept for a new address', async () => {
+  await plugins.installPlugin(make('moved', 'return [];'));
+  const key = () => plugins.listPlugins().find((p) => p.type === 'moved')!.credential;
+  await plugins.configurePlugin('moved', { baseUrl: 'https://one.example', credential: 'secret' });
+  await plugins.configurePlugin('moved', { baseUrl: 'https://one.example/', credential: key() });
+  assert.equal(key(), '••••••••');
+  await plugins.configurePlugin('moved', { baseUrl: 'https://two.example', credential: key() });
+  assert.equal(key(), '');
+});
+
 test('home network addresses are refused unless allowed', async () => {
   const p = await install('local', `return host.fetch(config.baseUrl).then(() => []);`, false);
   await assert.rejects(plugins.searchPlugin(p, book, 'ebook'), /home network/);

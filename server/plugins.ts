@@ -271,7 +271,9 @@ export async function configurePlugin(type: string, patch: Row): Promise<void> {
     if (!url || !/^https?:$/.test(url.protocol)) throw bad('Enter the full address, starting with https://');
     baseUrl = url.href.replace(/\/+$/, '');
   }
+  // A new address must not be sent the old one's key, so it has to be entered again.
   if (typeof patch.credential === 'string' && patch.credential !== SECRET_MASK) credential = patch.credential.trim();
+  else if (baseUrl !== p.baseUrl) credential = '';
   const allowPrivate = typeof patch.allowPrivate === 'boolean' ? patch.allowPrivate : p.allowPrivate;
   const options = { ...p.options };
   if (patch.options && typeof patch.options === 'object') for (const f of p.info.fields) if (f.key in patch.options) options[f.key] = clean(f, patch.options[f.key]);
