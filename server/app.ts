@@ -27,7 +27,8 @@ import { trackSeries } from './tracker.ts';
 import type { Kind } from './types.ts';
 
 type Id = { Params: { id: string } };
-const PUBLIC = new Set(['/api/state', '/api/setup', '/api/login', '/api/health']);
+/** The only routes that answer without signing in: these, and the web app's own files. */
+const PUBLIC = new Set(['/api/state', '/api/setup', '/api/login', '/api/health', '/*']);
 
 const num = (value: unknown): number => {
   const n = Number(value);
@@ -49,14 +50,16 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   app.addHook('onRequest', async (req, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff').header('Referrer-Policy', 'no-referrer').header('X-Frame-Options', 'SAMEORIGIN');
-    const path = req.url.split('?')[0]!;
-    if (!path.startsWith('/api/')) return;
+    // Always decide by the matched route.
+    const route = req.routeOptions.url;
+    // No route means the web app's start page or "not found", which hold nothing private.
+    if (route === undefined || route === '/*') return;
     reply.header('Cache-Control', 'no-store');
     // Pages on other sites can't send JSON here without the browser asking first, which it is never allowed to.
     if (req.method !== 'GET' && req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(String(req.headers['sec-fetch-site']))) {
       return reply.code(403).send({ error: 'Requests from other sites are not allowed' });
     }
-    if (!PUBLIC.has(path) && !validSession(readCookie(req.headers.cookie))) return reply.code(401).send({ error: 'Sign in first' });
+    if (!PUBLIC.has(route) && !validSession(readCookie(req.headers.cookie))) return reply.code(401).send({ error: 'Sign in first' });
   });
 
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
