@@ -1,7 +1,8 @@
+import { config } from './config.ts';
 import { db } from './db.ts';
 import { call, ServiceError } from './fetch.ts';
 import { compose, kindOf, momentOf, type Note, type Noticed, type NoticeKind } from './notices.ts';
-import { getRaw, setRaw, settings, type Settings } from './settings.ts';
+import { getRaw, saveSettings, setRaw, settings, type Settings } from './settings.ts';
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
@@ -28,8 +29,38 @@ async function toDiscord(s: Settings, note: Note): Promise<void> {
   if (!res.ok) throw new ServiceError(`Discord answered ${res.status}`, res.status);
 }
 
+interface Answer { ok: boolean; result?: any; description?: string; error_code?: number }
+
+/** The token is part of Telegram's addresses, so nothing here may put an address in an error. */
+async function telegram(token: string, method: string, body: Record<string, unknown>): Promise<Answer['result']> {
+  const res = await call(`${config.telegramUrl}/bot${token}/${method}`, { service: 'Telegram', method: 'POST', timeoutMs: 15_000, fixedAddress: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const answer = await res.json().catch(() => null) as Answer | null;
+  if (answer?.ok) return answer.result;
+  const why = answer?.description ?? '';
+  if (res.status === 401 || res.status === 404) throw new ServiceError('Telegram doesn’t know this bot token. Copy it again from BotFather.', res.status);
+  if (res.status === 403) throw new ServiceError('The bot isn’t allowed to write in that chat. Open it in Telegram and press Start, or add it to the group again.', 403);
+  if (res.status === 409) throw new ServiceError('Another program is using this bot. Make a separate bot for Readlyst.', 409);
+  if (/chat not found/i.test(why)) throw new ServiceError('Telegram can’t find that chat. Send the bot a message, clear the chat here, then test again.', 400);
+  throw new ServiceError(`Telegram answered ${res.status}${why ? `: ${why}` : ''}`, res.status);
+}
+
+async function toTelegram(s: Settings, note: Note): Promise<void> {
+  const url = link(s, note);
+  // Sent as plain text, so nothing in a title can be read as formatting.
+  await telegram(s.telegram.botToken, 'sendMessage', { chat_id: s.telegram.chat, text: [note.title, clip(note.message, 2000), ...(url ? [url] : [])].join('\n\n'), link_preview_options: { is_disabled: true } });
+}
+
+/** The chat the bot heard from last: someone writing to it, or a group it was added to. */
+export function lastChat(updates: any[]): { id: string; name: string } | null {
+  for (const u of updates.toReversed()) {
+    const chat = (u.message ?? u.channel_post ?? u.my_chat_member)?.chat;
+    if (chat?.id != null && !['left', 'kicked'].includes(u.my_chat_member?.new_chat_member?.status)) return { id: String(chat.id), name: chat.title ?? chat.first_name ?? chat.username ?? 'your chat' };
+  }
+  return null;
+}
+
 const link = (s: Settings, note: Note) => (s.notify.address ? s.notify.address + note.path : null);
-const channels = (s: Settings) => [...(s.ntfy.topic ? [toNtfy] : []), ...(s.discord.webhook ? [toDiscord] : [])];
+const channels = (s: Settings) => [...(s.ntfy.topic ? [toNtfy] : []), ...(s.discord.webhook ? [toDiscord] : []), ...(s.telegram.botToken && s.telegram.chat ? [toTelegram] : [])];
 export const canNotify = () => channels(settings()).length > 0;
 
 /** Counts as sent once any channel has it, since repeating it would double it there. */
@@ -64,6 +95,21 @@ export const testDiscord = async (s: Settings) => {
   await toDiscord(s, TEST);
   worksAgain();
   return 'Test sent. Look in the channel.';
+};
+
+export const testTelegram = async (s: Settings) => {
+  const { botToken } = s.telegram;
+  if (!botToken) throw new ServiceError('Paste the bot token first');
+  let found = null;
+  if (!s.telegram.chat) {
+    found = lastChat(await telegram(botToken, 'getUpdates', { offset: -100, limit: 100, timeout: 0 }));
+    if (!found) throw new ServiceError('The token works. Now open your bot in Telegram, press Start or send it any message, then press Save and test again.');
+    s.telegram.chat = found.id;
+  }
+  await toTelegram(s, TEST);
+  if (found) saveSettings({ telegram: { chat: found.id } });
+  worksAgain();
+  return `Test sent${found ? ` to ${found.name}` : ''}. Look in Telegram.`;
 };
 
 const mark = (id: number, moment: string | null) => db.prepare('UPDATE requests SET notified = ? WHERE id = ?').run(moment, id);

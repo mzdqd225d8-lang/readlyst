@@ -16,6 +16,8 @@ export interface Settings {
   };
   ntfy: { url: string; topic: string; token: string };
   discord: { webhook: string };
+  /** The chat is found from the last message the bot was sent, so most people never type it. */
+  telegram: { botToken: string; chat: string };
   /** What is worth a message, and the address its links open. */
   notify: { ready: boolean; needs: boolean; reminders: boolean; series: boolean; address: string };
   /** Look for a new Readlyst once a day. */
@@ -27,7 +29,7 @@ export interface Settings {
 export const SECRET_MASK = '••••••••';
 const SECRETS: Record<string, string[]> = {
   hardcover: ['token'], bookorbit: ['apiKey'], prowlarr: ['apiKey'], qbittorrent: ['password'], sabnzbd: ['apiKey'],
-  ntfy: ['token'], discord: ['webhook'],
+  ntfy: ['token'], discord: ['webhook'], telegram: ['botToken'],
 };
 
 const DEFAULTS: Settings = {
@@ -39,6 +41,7 @@ const DEFAULTS: Settings = {
   requests: { autoGrab: true, transfer: 'auto', ebookFormats: ['epub', 'azw3', 'mobi', 'pdf'], audioFormats: ['m4b', 'mp3'] },
   ntfy: { url: 'https://ntfy.sh', topic: '', token: '' },
   discord: { webhook: '' },
+  telegram: { botToken: '', chat: '' },
   notify: { ready: true, needs: true, reminders: true, series: true, address: '' },
   updates: { check: true },
   discover: { refreshHours: 24 },
@@ -84,6 +87,14 @@ function cleanValue(key: string, value: unknown, current: unknown): unknown {
   }
   if (key === 'webhook') {
     if (text && !/^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\/\d+\/[\w-]+$/.test(text)) throw Object.assign(new Error('That isn’t a Discord webhook address. It starts with https://discord.com/api/webhooks/'), { statusCode: 400 });
+    return text;
+  }
+  if (key === 'botToken') {
+    if (text && !/^\d+:[\w-]{30,}$/.test(text)) throw Object.assign(new Error('That isn’t a bot token. BotFather’s looks like 123456789:AAF… with a colon in it.'), { statusCode: 400 });
+    return text;
+  }
+  if (key === 'chat') {
+    if (text && !/^(-?\d+|@\w{4,})$/.test(text)) throw Object.assign(new Error('A chat is a number, or a channel’s @name. Leave it empty and Readlyst finds it.'), { statusCode: 400 });
     return text;
   }
   if (key === 'topic') {

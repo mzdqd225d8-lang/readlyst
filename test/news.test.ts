@@ -10,6 +10,7 @@ const { compose, momentOf } = await import('../server/notices.ts');
 const { arrivals, knownAtStart } = await import('../server/follows.ts');
 const { changes, readShelving } = await import('../server/shelve.ts');
 const { mergeSettings } = await import('../server/settings.ts');
+const { lastChat } = await import('../server/notify.ts');
 const { isNewer } = await import('../server/version.ts');
 
 const r = (over: Partial<Noticed>): Noticed => ({ id: 1, title: 'Undertow', kind: 'ebook', status: 'docked', detail: null, remindAt: null, notified: null, ...over });
@@ -57,6 +58,18 @@ test('message addresses are checked, and only Discord can be a Discord webhook',
   assert.throws(() => mergeSettings({ ntfy: { topic: 'two words' } }));
   assert.equal(mergeSettings({ discord: { webhook: 'https://discord.com/api/webhooks/12/a-B_c' } }).discord.webhook, 'https://discord.com/api/webhooks/12/a-B_c');
   for (const webhook of ['http://discord.com/api/webhooks/1/a', 'https://discord.com.example.org/api/webhooks/1/a', 'https://example.org/']) assert.throws(() => mergeSettings({ discord: { webhook } }));
+});
+
+test('the Telegram chat is the one the bot heard from last, unless it was removed there', () => {
+  const said = { message: { chat: { id: 42, first_name: 'Ada' } } };
+  const added = { my_chat_member: { chat: { id: -100, title: 'Book club' }, new_chat_member: { status: 'member' } } };
+  const removed = { my_chat_member: { chat: { id: -100, title: 'Book club' }, new_chat_member: { status: 'left' } } };
+  assert.equal(lastChat([]), null);
+  assert.deepEqual(lastChat([said, added]), { id: '-100', name: 'Book club' });
+  assert.deepEqual(lastChat([said, removed]), { id: '42', name: 'Ada' });
+  assert.throws(() => mergeSettings({ telegram: { botToken: 'nope' } }));
+  assert.throws(() => mergeSettings({ telegram: { chat: 'Ada' } }));
+  assert.equal(mergeSettings({ telegram: { chat: ' -100123 ' } }).telegram.chat, '-100123');
 });
 
 test('versions compare as numbers', () => {

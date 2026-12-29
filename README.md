@@ -58,7 +58,7 @@ Each book page shows your Hardcover shelf and rating, and changes both. This nee
 
 ## Notifications
 
-**Settings > Notifications** sends a message through [ntfy](https://ntfy.sh) or a Discord webhook when a book is ready to import, a request needs you, a reminder is due, or a followed series has a new book. Messages contain book titles, so pick an ntfy topic nobody can guess.
+**Settings > Notifications** sends a message through [ntfy](https://ntfy.sh), a Discord webhook or a Telegram bot when a book is ready to import, a request needs you, a reminder is due, or a followed series has a new book. Messages contain book titles, so pick an ntfy topic nobody can guess.
 
 ## Matching BookOrbit to Hardcover
 

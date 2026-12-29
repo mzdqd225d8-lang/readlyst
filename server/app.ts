@@ -15,7 +15,7 @@ import { whoAmI, withFreshAnswers } from './hardcover.ts';
 import { folderProblem } from './importer.ts';
 import { browse, chooseMatch, syncLibraries, syncReport, type LibraryQuery } from './library.ts';
 import { setFollow } from './following.ts';
-import { notifyProblem, testDiscord, testNtfy } from './notify.ts';
+import { notifyProblem, testDiscord, testNtfy, testTelegram } from './notify.ts';
 import { readShelving, shelve } from './shelve.ts';
 import * as plugins from './plugins.ts';
 import { testProwlarr } from './prowlarr.ts';
@@ -41,7 +41,7 @@ const TESTS: Record<string, (s: Settings) => Promise<string>> = {
     return `Connected as ${(await whoAmI(s.hardcover.token)).username}`;
   },
   bookorbit: testBookOrbit, prowlarr: testProwlarr, qbittorrent: testQbittorrent, sabnzbd: testSabnzbd,
-  ntfy: testNtfy, discord: testDiscord,
+  ntfy: testNtfy, discord: testDiscord, telegram: testTelegram,
 };
 
 export async function buildApp(): Promise<FastifyInstance> {
@@ -98,7 +98,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     let after = saveSettings(req.body);
     // Links in messages need this server's address, and whoever is setting it up is using it right now.
     const from = URL.parse(String(req.headers.origin ?? ''));
-    if ((req.body?.ntfy || req.body?.discord) && !after.notify.address && from && !/^(localhost|127\.|\[::1)/.test(from.hostname)) after = saveSettings({ notify: { address: from.origin } });
+    if ((req.body?.ntfy || req.body?.discord || req.body?.telegram) && !after.notify.address && from && !/^(localhost|127\.|\[::1)/.test(from.hostname)) after = saveSettings({ notify: { address: from.origin } });
     if (before.hardcover.token !== after.hardcover.token) cacheClear('hc:');
     if (JSON.stringify([before.hardcover, before.bookorbit]) !== JSON.stringify([after.hardcover, after.bookorbit])) cacheClear('discover:');
     if (JSON.stringify([before.hardcover, before.bookorbit]) !== JSON.stringify([after.hardcover, after.bookorbit])) void syncLibraries();

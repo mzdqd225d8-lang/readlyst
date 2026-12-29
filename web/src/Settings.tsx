@@ -16,7 +16,7 @@ const SECTIONS: { key: string; label: string; about: string; icon: typeof Librar
   { key: 'sources', label: 'Sources', about: 'Prowlarr, plugins', icon: Radar, groups: ['prowlarr'] },
   { key: 'downloads', label: 'Downloads', about: 'qBittorrent, SABnzbd', icon: Download, groups: ['qbittorrent', 'sabnzbd'] },
   { key: 'requests', label: 'Requests', about: 'Formats, automatic picks', icon: Bookmark, groups: ['requests'] },
-  { key: 'notifications', label: 'Notifications', about: 'Phone, Discord', icon: Bell, groups: ['ntfy', 'discord', 'notify'] },
+  { key: 'notifications', label: 'Notifications', about: 'Phone, Discord, Telegram', icon: Bell, groups: ['ntfy', 'discord', 'telegram', 'notify'] },
   { key: 'checks', label: 'Checks', about: 'Test everything and the folders', icon: ShieldCheck, groups: [] },
   { key: 'discover', label: 'Discover', about: 'How often it refreshes', icon: Compass, groups: ['discover'] },
   { key: 'updates', label: 'Updates', about: 'Version, how to update', icon: ArrowUpCircle, groups: ['updates'] },
@@ -73,6 +73,10 @@ export function useServices(page: Page, onTested?: (group: Group, ok: boolean) =
     discord: <Service group="discord" title="Discord" optional {...card} intro="In Discord, open the channel’s settings, then Integrations > Webhooks. Create a webhook and copy its address.">
         {field('discord', 'webhook', 'Webhook address', { type: 'password' })}
       </Service>,
+    telegram: <Service group="telegram" title="Telegram" optional {...card} intro={<>In Telegram, message <a href="https://t.me/BotFather" target="_blank" rel="noreferrer">@BotFather<ExternalLink size={13} aria-hidden /></a>, send <b>/newbot</b> and follow its questions. Paste the token it gives you here. Then open your new bot, press <b>Start</b>, and test.</>}>
+        {field('telegram', 'botToken', 'Bot token', { type: 'password' })}
+        {field('telegram', 'chat', 'Chat', { placeholder: 'Found when you test', hint: 'Leave empty to use the chat that wrote to the bot last. For a group, add the bot to it first. To change it later, clear this and test again.' })}
+      </Service>,
   };
   return { draft, set, card, cards, field };
 }
@@ -100,7 +104,7 @@ function Form({ page }: { page: Page }) {
           {at.key === 'checks' && <section className="card"><Checks /><p className="muted small">Prefer to be walked through it? <Link to="/welcome">Open the setup steps again</Link>. Nothing you’ve entered is lost.</p></section>}
           {at.key === 'notifications' && <>
             {page.notifyProblem && <Problem error={`The last message didn’t arrive. ${page.notifyProblem}`} />}
-            {cards.ntfy}{cards.discord}
+            {cards.ntfy}{cards.discord}{cards.telegram}
             <Service group="notify" title="What to tell me" {...card}>
               {MESSAGES.map(([key, label]) => <label key={key} className="switch"><input type="checkbox" checked={Boolean(draft.notify![key])} onChange={(e) => set('notify', key, e.target.checked)} /><i aria-hidden />{label}</label>)}
               {field('notify', 'address', 'Readlyst’s address', { placeholder: location.origin, hint: 'Where a message leads when you tap it. Use an address your phone can open.' })}
@@ -171,13 +175,15 @@ function Service({ group, title, intro, optional, folds, draft, onSaved, onTeste
     mutationFn: async () => {
       const patch = { [group]: draft[group]! };
       const saved = await api<{ settings: Settings }>('/settings', 'PUT', patch);
-      const filled = Object.entries(draft[group]!).some(([k, v]) => (group === 'ntfy' ? k === 'topic' : ['url', 'token', 'apiKey', 'webhook'].includes(k)) && v);
-      return { saved, test: testable && filled ? await api<{ ok: boolean; message: string }>(`/settings/test/${group}`, 'POST', {}) : null };
+      const filled = Object.entries(draft[group]!).some(([k, v]) => (group === 'ntfy' ? k === 'topic' : ['url', 'token', 'apiKey', 'webhook', 'botToken'].includes(k)) && v);
+      const test = testable && filled ? await api<{ ok: boolean; message: string }>(`/settings/test/${group}`, 'POST', {}) : null;
+      // Testing Telegram fills in the chat, which the form should then show.
+      return { saved: group === 'telegram' && test?.ok ? await api<{ settings: Settings }>('/settings') : saved, test };
     },
     onSuccess: ({ saved, test }) => {
       client.setQueryData<Page>(['settings'], (p) => p && { ...p, settings: saved.settings });
       onSaved(saved.settings, group);
-      if (['ntfy', 'discord', 'notify'].includes(group)) void client.invalidateQueries({ queryKey: ['settings'] });
+      if (['ntfy', 'discord', 'telegram', 'notify'].includes(group)) void client.invalidateQueries({ queryKey: ['settings'] });
       onTested?.(group, Boolean(test?.ok));
       void client.invalidateQueries({ queryKey: ['state'] });
     },
