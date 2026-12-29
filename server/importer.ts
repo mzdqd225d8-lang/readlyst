@@ -1,5 +1,5 @@
 import { constants, type Stats } from 'node:fs';
-import { access, copyFile, lstat, mkdir, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
+import { access, chmod, copyFile, lstat, mkdir, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import { config } from './config.ts';
 import { AUDIO_FORMATS, compareRelease, EBOOK_FORMATS, tokens } from './match.ts';
@@ -135,6 +135,18 @@ async function copy(from: string, to: string): Promise<void> {
   if ((await stat(from)).size !== (await stat(to)).size) throw new Error(`Copy of ${basename(from)} is incomplete`);
 }
 
+/**
+ * A copy keeps the permissions the download client gave the original, which can shut BookOrbit out.
+ * So whoever can use the dock folder can use what's put in it, and never less than its owner and group.
+ */
+export async function openUp(path: string, dockMode: number): Promise<void> {
+  const info = await lstat(path);
+  const folder = info.isDirectory();
+  // Some shares set permissions themselves and refuse changes, so a refusal is no reason to stop.
+  await chmod(path, folder ? 0o775 | (dockMode & 0o2777) : 0o664 | (dockMode & 0o666)).catch(() => undefined);
+  if (folder) for (const name of await readdir(path)) await openUp(join(path, name), dockMode);
+}
+
 async function freeName(name: string, ext: string): Promise<string> {
   for (let n = 1; ; n++) {
     const candidate = `${name}${n > 1 ? ` (${n})` : ''}${ext}`;
@@ -176,10 +188,13 @@ export async function sendToDock(source: string, book: Card, kind: Kind, move: b
         await copy(path, to);
       }
     }
+    await openUp(join(staging, target), (await stat(config.dockDir)).mode);
     await rename(join(staging, target), join(config.dockDir, target));
   } finally {
     await rm(staging, { recursive: true, force: true }).catch(() => undefined);
   }
+  const saved = await lstat(join(config.dockDir, target));
+  console.log(`Book Dock: saved "${target}" (${chosen.length} ${chosen.length === 1 ? 'file' : 'files'}, owner ${saved.uid}:${saved.gid}, permissions ${(saved.mode & 0o777).toString(8)})`);
   // Originals go only once every file is safely in the dock.
   if (move) {
     for (const path of [...chosen, ...extras]) await rm(path, { force: true }).catch(() => undefined);

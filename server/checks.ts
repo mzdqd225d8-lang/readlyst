@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { lstat, readdir, rm, writeFile } from 'node:fs/promises';
+import { lstat, readdir, stat, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { finishedDownloads } from './clients.ts';
 import { config } from './config.ts';
@@ -18,9 +18,15 @@ async function dockCheck(problem: string | null): Promise<Check> {
   if (problem) return { ...base, ok: false, message: problem, fix };
   // Permissions can look fine and still refuse, so this writes a real file. BookOrbit ignores names that start with a dot.
   const probe = join(config.dockDir, `.readlyst-check-${randomUUID()}`);
-  try { await writeFile(probe, 'ok'); await rm(probe); } catch {
+  let mine;
+  try { await writeFile(probe, 'ok'); mine = await lstat(probe); await rm(probe); } catch {
     await rm(probe, { force: true }).catch(() => undefined);
     return { ...base, ok: false, message: 'Readlyst can see the folder but can’t save files in it', fix: `${ENV}, set PUID and PGID to the same numbers BookOrbit uses. Then run docker compose up -d.` };
+  }
+  // BookOrbit usually owns its dock. A folder of root's says nothing: that is what Docker Desktop and new folders show.
+  const dock = await stat(config.dockDir);
+  if (dock.uid !== 0 && dock.uid !== mine.uid) {
+    return { ...base, ok: null, message: `Readlyst can save files in it, but as user ${mine.uid}:${mine.gid}, while the folder belongs to ${dock.uid}:${dock.gid}. BookOrbit may not be able to file or delete them.`, fix: `${ENV}, set PUID=${dock.uid} and PGID=${dock.gid} if those are the numbers BookOrbit uses. Then run docker compose up -d.` };
   }
   return { ...base, ok: true, message: 'Readlyst can save files in it. Make sure it’s the folder BookOrbit watches: Readlyst can’t see that from here.' };
 }

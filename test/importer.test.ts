@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -30,6 +30,14 @@ test('an audiobook keeps its parts and cover, and moving clears the source', asy
   const name = await sendToDock(join(root, 'downloads/Audio'), book('Emberwood'), 'audiobook', true);
   assert.deepEqual(readdirSync(join(root, 'dock', name), { recursive: true }).sort(), ['CD1', 'CD1/01.mp3', 'CD1/02.mp3', 'CD2', 'CD2/01.mp3', 'cover.jpg']);
   assert.ok(!existsSync(join(root, 'downloads/Audio')));
+});
+
+test('a private download doesn’t shut BookOrbit out of the copy', async () => {
+  const mode = (path: string) => (statSync(join(root, path)).mode & 0o777).toString(8);
+  for (const f of ['01.mp3', 'More/02.mp3']) chmodSync(put(`downloads/Private/${f}`), 0o600);
+  const name = await sendToDock(join(root, 'downloads/Private'), book('Saltmarsh'), 'audiobook', false);
+  assert.deepEqual([mode(`dock/${name}`), mode(`dock/${name}/More`), mode(`dock/${name}/01.mp3`), mode(`dock/${name}/More/02.mp3`)], ['775', '775', '664', '664']);
+  assert.equal(mode('downloads/Private/01.mp3'), '600');
 });
 
 test('only the wanted book is taken from a bundle', async () => {

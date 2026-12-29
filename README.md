@@ -38,6 +38,14 @@ To build it yourself instead, run `docker build -t ghcr.io/mzdqd225d8-lang/readl
 
 With no books on Hardcover or in BookOrbit, Discover shows what's popular, new and awaited, and lets you browse by genre. Pick a few books you've enjoyed for personal suggestions. As soon as either library has books, those are used instead.
 
+## A book is in the Book Dock folder, but BookOrbit doesn't show it
+
+1. In BookOrbit, open the Book Dock and press **Rescan**. If the book appears, BookOrbit isn't being told about new files. That is normal when the folder is on a network share (SMB or NFS). BookOrbit [doesn't support](https://github.com/bookorbit/bookorbit/blob/main/docs/STORAGE.md) a Book Dock on a share, so move it to a local disk. You can still share that local folder with your other computers.
+2. Look as an administrator, or give your account permission to manage the dock. With access alone, BookOrbit only shows you files you uploaded yourself.
+3. Set `PUID` and `PGID` in Readlyst's `.env` to the numbers BookOrbit uses.
+
+`docker logs readlyst` has a line for each book it saves, with the owner and permissions it was given.
+
 ## Library
 
 Each Hardcover shelf is a row, and **See all** opens it as a list. To find books you only have half of, set **Show** to **Ebook but no audiobook** or **Audiobook but no ebook**. Each book then has a button to request the other version.
