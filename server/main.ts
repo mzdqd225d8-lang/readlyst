@@ -1,0 +1,39 @@
+import { readdir, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { buildApp } from './app.ts';
+import { config } from './config.ts';
+import { cachePrune, db } from './db.ts';
+import { refreshDiscoverIfDue } from './discover.ts';
+import { loadIndex } from './library.ts';
+import { sweepDirect } from './direct.ts';
+import { keepPluginsAlive, loadPlugins, stopPlugins } from './plugins.ts';
+import { tick } from './requests.ts';
+
+loadIndex();
+cachePrune();
+// Leftovers of a copy that a restart cut short.
+for (const name of await readdir(config.dockDir).catch(() => [])) {
+  if (/^\.readlyst-\d+$/.test(name)) await rm(join(config.dockDir, name), { recursive: true, force: true });
+}
+
+await sweepDirect();
+await loadPlugins();
+
+const app = await buildApp();
+await app.listen({ port: config.port, host: config.host });
+console.log(`Readlyst is running on port ${config.port}`);
+
+const beat = () => tick().then(refreshDiscoverIfDue).then(keepPluginsAlive).catch((err) => console.error('tick:', err));
+const timer = setInterval(beat, config.tickSeconds * 1000);
+setInterval(cachePrune, 864e5).unref();
+void beat();
+
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.once(signal, async () => {
+    clearInterval(timer);
+    stopPlugins();
+    await app.close();
+    db.close();
+    process.exit(0);
+  });
+}

@@ -1,0 +1,39 @@
+{
+  "name": "readlyst",
+  "version": "0.10.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/start.ts",
+    "build": "vite build web",
+    "check": "tsc -p tsconfig.json",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.ts",
+    "fake-hardcover": "node --disable-warning=ExperimentalWarning dev/fake-hardcover.ts"
+  },
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.10",
+    "undici": "^8.14.1",
+    "yauzl": "^3.4.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.2",
+    "@fontsource-variable/figtree": "^6.0.0",
+    "@tanstack/react-query": "^5.109.0",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/yauzl": "^3.4.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "graphql": "^16.16.0",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

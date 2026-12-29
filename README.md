@@ -1,0 +1,101 @@
+# Readlyst
+
+Discover books through Hardcover, see what you already have in BookOrbit, and request what's missing through your own Prowlarr indexers. Ebooks and audiobooks.
+
+## Install
+
+You need Docker, a running BookOrbit, and somewhere to get books from: Prowlarr with an indexer and a download client, a source plugin, or magnet links you find yourself.
+
+1. Copy `.env.example` to `.env` and fill in the two folder paths.
+2. Run `docker compose up -d --build`.
+3. Open `http://your-server:8788` and create your login.
+4. Follow the setup steps. They connect Hardcover (a free account is needed), BookOrbit, Prowlarr and qBittorrent, then test every connection and folder. You can skip any step and finish it later in Settings.
+
+Something not arriving? **Settings > Checks** runs the same tests again and says what to change.
+
+| Service | What it needs |
+| --- | --- |
+| Hardcover | A token. The link in Settings opens Hardcover's form with the right permissions ticked. |
+| BookOrbit | Its address and a key from **Settings > You > API keys**. Read access is enough. |
+| Prowlarr | Its address and the key from **Settings > General**. |
+| qBittorrent or SABnzbd | Optional. Adds live progress and tells Readlyst exactly when a download is done. Magnet links and torrent plugins need qBittorrent. |
+
+Use addresses the container can reach, such as `http://192.168.1.10:3000`. `localhost` means the Readlyst container itself.
+
+## Update
+
+1. Copy the new files over the old ones. Your `.env` and `data` folder aren't in the download, so they stay as they are.
+2. Run `docker compose up -d --build`.
+
+## Discover without a library
+
+With no books on Hardcover or in BookOrbit, Discover shows what's popular, new and awaited, and lets you browse by genre. Pick a few books you've enjoyed for personal suggestions. As soon as either library has books, those are used instead.
+
+## Library
+
+Each Hardcover shelf is a row, and **See all** opens it as a list. To find books you only have half of, set **Show** to **Ebook but no audiobook** or **Audiobook but no ebook**. Each book then has a button to request the other version.
+
+## Series
+
+**Series** lists every series with a book in BookOrbit, and those you've read to the end on Hardcover. It opens on all of them, with the file types you have under each cover. Books that are out and not in BookOrbit say **Missing**. Books that aren't out yet have a dashed outline and their date. You can request any or all of them. Book lists are checked daily, or when you press **Check for new books**.
+
+## Matching BookOrbit to Hardcover
+
+Readlyst uses the Hardcover ID stored in BookOrbit, then title and author, then ISBN. Every sync checks the links again: merged duplicates are followed to the entry that was kept, and a link to a near-empty entry moves to a fuller one of the same book. To set a link yourself, open the book and choose **Wrong match?**. That choice is never overridden. **In BookOrbit > No Hardcover match** in the Library lists the rest.
+
+## Source plugins
+
+**Settings > Source plugins** adds sites that Readlyst searches alongside Prowlarr. It runs the same single-file plugins (`index.mjs`) as BookOrbit, version 1 of its plugin contract. Install the file, check its settings, then turn it on. You can also copy a plugin's folder to `./data/plugins/indexers/<name>/` and restart.
+
+- Plugins that offer files are downloaded by Readlyst itself, zips included. Plugins that offer torrents need qBittorrent connected.
+- Results are scored like Prowlarr's, so only an exact title and author match downloads by itself.
+- **Check for update** installs a newer version only if its publisher signed it.
+- Each plugin runs in its own process, without access to your files, environment, keys or database. It is not a complete sandbox: a dishonest plugin could still open its own network connections, so install only code you trust.
+- Not carried over from BookOrbit: account details, cover previews, automatic updates, and more than one address per plugin.
+
+## Manual search
+
+If the automatic search finds nothing or only the wrong books, open the request and choose **Manual search**. Change the title or author, and Readlyst asks Prowlarr and your plugins with exactly those words. Every result in the right format is listed, including ones with a different title, and nothing downloads until you pick one.
+
+## Magnet links
+
+For a book your sources don't have, press **Add to Library** (or **Add the ebook** / **Add the audiobook**) and switch to **Magnet link**. The same option is on a request's own page and beside each book in a series' request list. Readlyst sends it to qBittorrent, follows it, and puts the finished book in the Book Dock like any other request.
+
+- With **Both** picked there is a box for each format, and one you leave empty is searched for as usual. If one torrent has both, paste its link in both boxes.
+- For a torrent with a whole series in it, open **Request books** on the series and press **One magnet for the series**. Every ticked book that's out is taken from that torrent, and a book's own link still wins if you give it one.
+- Readlyst tells the books apart by the titles and series numbers in the file and folder names. If it isn't certain about one, that request waits under **Needs you** and lists what's in the torrent, so you can pick. The others carry on.
+- Files are only ever copied out of a shared torrent while another request still needs it, even if finished downloads are set to move.
+- If qBittorrent already has that torrent, Readlyst follows the one that's there.
+- qBittorrent saves it to its default folder, or the one set for the category under **Settings > Downloads**. That has to be inside the downloads folder Readlyst can see.
+- Only the torrent's hash and name are kept, not the link, since links can carry a private tracker key.
+
+## How a request works
+
+The Requests page lists each book once, with the state of its ebook and audiobook beside it. Press a format for its own options. A book is listed under **Needs you** if either format does.
+
+1. **Add to Library** searches Prowlarr and your plugins for the ebook, the audiobook or both.
+2. A release whose title and author match exactly is sent to Prowlarr's download client. Anything less certain waits for you to pick.
+3. When the download finishes, Readlyst places it in BookOrbit's Book Dock.
+4. You import it in BookOrbit. Readlyst notices within about half a minute and marks the request completed, with a link to the book.
+
+Torrents are copied so they keep seeding, and Usenet downloads are moved. You can change that in Settings. If nothing is found, Readlyst looks again twice a day, or daily for a book that isn't out yet.
+
+Press **Remind me** on a book that isn't found yet to change how often it is looked for, or to be reminded to look elsewhere. On the day you pick, the book moves to **Needs you** if it's still missing. Reminders show in Readlyst only.
+
+### Without qBittorrent or SABnzbd connected
+
+Readlyst watches the downloads folder for a name that matches the release and waits until its files have been unchanged for two minutes. Have your client keep unfinished downloads in a separate folder. If the name doesn't match, open the request and choose **Pick the files myself**.
+
+## Good to know
+
+- Libraries sync every six hours, when you press **Sync now**, and every ten minutes while something waits in the Book Dock.
+- Discover is saved and fetched again every 24 hours. Settings has other intervals. Hardcover allows a free account 5,000 API requests a day.
+- Hardcover and BookOrbit both say their APIs can still change, so an update on their side may need one here.
+- Settings, including your keys, are stored unencrypted in `./data/readlyst.db`. Keep that folder private, and put Readlyst behind HTTPS if you open it to the internet.
+- Forgotten password: stop the container and delete `./data/readlyst.db`. That clears settings and requests, not your books.
+
+## Development
+
+Node 22.19 or later. `npm install`, then `npm run build`, `npm test` and `npm run check`.
+
+`npm run fake-hardcover` starts a stand-in Hardcover with invented books. It needs `HARDCOVER_SCHEMA` set to `schema.graphql` from [hardcover-docs](https://github.com/hardcoverapp/hardcover-docs). Point Readlyst at it with `HARDCOVER_API_URL=http://localhost:8790` and use the token `demo-token`.

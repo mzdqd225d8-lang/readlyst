@@ -1,0 +1,31 @@
+services:
+  readlyst:
+    build: .
+    image: readlyst:latest
+    container_name: readlyst
+    restart: unless-stopped
+    ports:
+      - "${READLYST_PORT:-8788}:8788"
+    environment:
+      # The same user BookOrbit runs as, so it can manage the files Readlyst hands over.
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./data:/data
+      # Where your download client saves finished downloads.
+      - ${DOWNLOADS_PATH:?Set DOWNLOADS_PATH in .env}:/downloads
+      # BookOrbit's Book Dock folder.
+      - ${BOOK_DOCK_PATH:?Set BOOK_DOCK_PATH in .env}:/book-dock
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
