@@ -9,12 +9,30 @@ const derive = (password: string, salt: string) => scryptSync(password, Buffer.f
 
 export const hasAccount = (): boolean => Boolean(getRaw<Account>('account'));
 
-export function createAccount(username: string, password: string): void {
+/**
+ * A one-time code, shown in the container log on first start, that whoever creates the first account
+ * must quote. Without it, a stranger who reaches a fresh install before its owner does could claim the
+ * login. It lives only in memory, so a restart (before setup) issues a new one, and it stops mattering
+ * once an account exists. The address can't be trusted for this (trustProxy makes X-Forwarded-For
+ * spoofable), so a code the owner reads from the log is used instead.
+ */
+let code: string | null = null;
+export function setupCode(): string | null {
+  if (hasAccount()) return (code = null);
+  return (code ??= randomBytes(9).toString('base64url'));
+}
+
+export function createAccount(username: string, password: string, givenCode?: string): void {
   if (hasAccount()) throw Object.assign(new Error('Readlyst is already set up'), { statusCode: 409 });
+  const expected = setupCode();
+  if (expected && givenCode !== expected) {
+    throw Object.assign(new Error('Enter the setup code shown in the container log'), { statusCode: 403 });
+  }
   if (!username.trim()) throw Object.assign(new Error('Choose a username'), { statusCode: 400 });
   if (password.length < 8) throw Object.assign(new Error('Use at least 8 characters for the password'), { statusCode: 400 });
   const salt = randomBytes(16).toString('hex');
   setRaw('account', { username: username.trim(), salt, hash: derive(password, salt).toString('hex') });
+  code = null;
 }
 
 let failures: number[] = [];

@@ -80,8 +80,8 @@ export async function buildApp(): Promise<FastifyInstance> {
       connected: { hardcover: Boolean(s.hardcover.token), bookorbit: Boolean(s.bookorbit.url && s.bookorbit.apiKey), prowlarr: Boolean(s.prowlarr.url && s.prowlarr.apiKey), qbittorrent: Boolean(s.qbittorrent.url) },
     };
   });
-  app.post<{ Body: { username?: string; password?: string } }>('/api/setup', async (req, reply) => {
-    createAccount(String(req.body?.username ?? ''), String(req.body?.password ?? ''));
+  app.post<{ Body: { username?: string; password?: string; code?: string } }>('/api/setup', async (req, reply) => {
+    createAccount(String(req.body?.username ?? ''), String(req.body?.password ?? ''), req.body?.code === undefined ? undefined : String(req.body.code));
     setRaw('welcome', true);
     return reply.header('Set-Cookie', cookie(openSession(), secure(req))).send({ ok: true });
   });

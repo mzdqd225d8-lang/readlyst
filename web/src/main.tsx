@@ -87,6 +87,8 @@ function Door({ setUp }: { setUp: boolean }) {
         <label>Username<input name="username" autoComplete="username" required autoFocus /></label>
         <label>Password<input name="password" type="password" autoComplete={setUp ? 'current-password' : 'new-password'} minLength={setUp ? undefined : 8} required /></label>
         {!setUp && <small className="muted">At least 8 characters.</small>}
+        {!setUp && <label>Setup code<input name="code" autoComplete="off" required /></label>}
+        {!setUp && <small className="muted">Shown once in the container log on first start: run <code>docker compose logs readlyst</code>.</small>}
         {enter.isError && <Problem error={enter.error} />}
         <button className="button" disabled={enter.isPending}>{setUp ? 'Sign in' : 'Create login'}</button>
       </form>
