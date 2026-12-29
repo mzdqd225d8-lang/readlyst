@@ -8,7 +8,7 @@ You need Docker, a running BookOrbit, and somewhere to get books from: Prowlarr 
 
 1. Download [docker-compose.yml](docker-compose.yml) and [.env.example](.env.example) into an empty folder. Rename the second one to `.env` and fill in the two folder paths.
 2. Run `docker compose up -d`.
-3. Open `http://your-server:8788` and create your login.
+3. Open `http://your-server:8788` and create your login. The first time, it asks for a setup code that Readlyst prints to the container log once at startup; run `docker compose logs readlyst` to read it. This keeps a stranger from claiming the login if the server is reachable before you finish setting it up.
 4. Follow the setup steps. They connect Hardcover (a free account is needed), BookOrbit, Prowlarr and qBittorrent, then test every connection and folder. You can skip any step and finish it later in Settings.
 
 Something not arriving? **Settings > Checks** runs the same tests again and says what to change.
