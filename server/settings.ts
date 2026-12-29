@@ -112,9 +112,18 @@ export function mergeSettings(patch: Record<string, Record<string, unknown>>): S
   const next = settings() as unknown as Record<string, Record<string, unknown>>;
   for (const group of Object.keys(DEFAULTS)) {
     if (!patch?.[group] || typeof patch[group] !== 'object') continue;
+    const wasUrl = next[group]!.url;
     for (const [key, value] of Object.entries(patch[group])) {
       if (!(key in next[group]!) || value === SECRET_MASK) continue;
       next[group]![key] = cleanValue(key, value, next[group]![key]);
+    }
+    // A changed address must not keep a secret the reader didn't re-enter: saving or testing would
+    // otherwise send the old key or password to the new host. Clear it so it has to be entered again.
+    if ('url' in next[group]! && next[group]!.url !== wasUrl) {
+      for (const secret of SECRETS[group] ?? []) {
+        const given = patch[group]![secret];
+        if (given === undefined || given === SECRET_MASK) next[group]![secret] = '';
+      }
     }
   }
   return next as unknown as Settings;
