@@ -7,6 +7,7 @@ import type { Entry } from '../../server/importer.ts';
 import type { Settings } from '../../server/settings.ts';
 import type { trackSeries } from '../../server/tracker.ts';
 import type { checkPlugin, listPlugins } from '../../server/plugins.ts';
+import type { versionReport } from '../../server/version.ts';
 import type { ShelfCard } from '../../server/types.ts';
 
 export type { ShelfCard, Kind, Release, RequestStatus } from '../../server/types.ts';
@@ -15,6 +16,7 @@ export type { Check } from '../../server/checks.ts';
 export type Library = Awaited<ReturnType<typeof browse>>;
 export type Discover = Awaited<ReturnType<typeof discover>>;
 export type Series = Awaited<ReturnType<typeof seriesDetail>>;
+export type Version = ReturnType<typeof versionReport>;
 export type Tracker = Awaited<ReturnType<typeof trackSeries>>;
 export type Plugin = ReturnType<typeof listPlugins>[number];
 export type PluginCheck = Awaited<ReturnType<typeof checkPlugin>>;
@@ -31,12 +33,14 @@ export interface Book extends ShelfCard {
 }
 export interface State {
   setUp: boolean; signedIn: boolean; sync?: SyncReport;
+  /** The newer version that can be installed, if there is one. */
+  update?: string | null;
   /** A new install whose owner hasn't been through the setup steps yet. */
   welcome?: boolean;
   connected?: { hardcover: boolean; bookorbit: boolean; prowlarr: boolean; qbittorrent: boolean };
 }
 export interface SettingsPage {
-  settings: Settings; folders: { downloads: string | null; dock: string | null; downloadsDir: string; dockDir: string };
+  settings: Settings; /** Why the last message didn't arrive. */ notifyProblem: string | null; folders: { downloads: string | null; dock: string | null; downloadsDir: string; dockDir: string };
 }
 
 export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {

@@ -14,11 +14,15 @@ import { ServiceError } from './fetch.ts';
 import { whoAmI, withFreshAnswers } from './hardcover.ts';
 import { folderProblem } from './importer.ts';
 import { browse, chooseMatch, syncLibraries, syncReport, type LibraryQuery } from './library.ts';
+import { setFollow } from './following.ts';
+import { notifyProblem, testDiscord, testNtfy } from './notify.ts';
+import { readShelving, shelve } from './shelve.ts';
 import * as plugins from './plugins.ts';
 import { testProwlarr } from './prowlarr.ts';
 import * as requests from './requests.ts';
 import { folderChecks, type Check } from './checks.ts';
 import { getRaw, setRaw, maskedSettings, mergeSettings, saveSettings, settings, type Settings } from './settings.ts';
+import { checkVersion, versionReport } from './version.ts';
 import { trackSeries } from './tracker.ts';
 import type { Kind } from './types.ts';
 
@@ -37,6 +41,7 @@ const TESTS: Record<string, (s: Settings) => Promise<string>> = {
     return `Connected as ${(await whoAmI(s.hardcover.token)).username}`;
   },
   bookorbit: testBookOrbit, prowlarr: testProwlarr, qbittorrent: testQbittorrent, sabnzbd: testSabnzbd,
+  ntfy: testNtfy, discord: testDiscord,
 };
 
 export async function buildApp(): Promise<FastifyInstance> {
@@ -68,7 +73,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     if (!signedIn) return { setUp: hasAccount(), signedIn };
     const s = settings();
     return {
-      setUp: true, signedIn, sync: syncReport(), welcome: getRaw<boolean>('welcome') === true,
+      setUp: true, signedIn, sync: syncReport(), update: versionReport().update, welcome: getRaw<boolean>('welcome') === true,
       connected: { hardcover: Boolean(s.hardcover.token), bookorbit: Boolean(s.bookorbit.url && s.bookorbit.apiKey), prowlarr: Boolean(s.prowlarr.url && s.prowlarr.apiKey), qbittorrent: Boolean(s.qbittorrent.url) },
     };
   });
@@ -87,10 +92,13 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   // ---- settings ----
-  app.get('/api/settings', async () => ({ settings: maskedSettings(), folders: { ...(await folderProblem()), downloadsDir: config.downloadsDir, dockDir: config.dockDir } }));
+  app.get('/api/settings', async () => ({ settings: maskedSettings(), notifyProblem: notifyProblem(), folders: { ...(await folderProblem()), downloadsDir: config.downloadsDir, dockDir: config.dockDir } }));
   app.put<{ Body: Record<string, Record<string, unknown>> }>('/api/settings', async (req) => {
     const before = settings();
-    const after = saveSettings(req.body);
+    let after = saveSettings(req.body);
+    // Links in messages need this server's address, and whoever is setting it up is using it right now.
+    const from = URL.parse(String(req.headers.origin ?? ''));
+    if ((req.body?.ntfy || req.body?.discord) && !after.notify.address && from && !/^(localhost|127\.|\[::1)/.test(from.hostname)) after = saveSettings({ notify: { address: from.origin } });
     if (before.hardcover.token !== after.hardcover.token) cacheClear('hc:');
     if (JSON.stringify([before.hardcover, before.bookorbit]) !== JSON.stringify([after.hardcover, after.bookorbit])) cacheClear('discover:');
     if (JSON.stringify([before.hardcover, before.bookorbit]) !== JSON.stringify([after.hardcover, after.bookorbit])) void syncLibraries();
@@ -102,6 +110,8 @@ export async function buildApp(): Promise<FastifyInstance> {
     try { return { ok: true, message: await test(mergeSettings(req.body ?? {})) }; } catch (err) { return { ok: false, message: (err as Error).message }; }
   });
 
+  app.get('/api/version', async () => versionReport());
+  app.post('/api/version/check', async () => { await checkVersion(true); return versionReport(); });
   app.post('/api/welcome/done', async () => { setRaw('welcome', false); return { ok: true }; });
   /** Tries every connection and folder at once. */
   app.get('/api/checks', async (): Promise<{ items: Check[] }> => {
@@ -144,6 +154,12 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
   app.get<Id>('/api/books/:id/reviews', async (req) => ({ items: await bookReviews(num(req.params.id)) }));
   app.get<Id>('/api/books/:id/similar', async (req) => ({ items: await similarBooks(num(req.params.id)) }));
+  app.post<Id & { Body: { shelf?: unknown; rating?: unknown } | null }>('/api/books/:id/shelf', async (req) => shelve(num(req.params.id), readShelving(req.body)));
+  app.put<Id & { Body: { kinds?: unknown } | null }>('/api/series/:id/follow', async (req) => {
+    const kinds = Array.isArray(req.body?.kinds) ? [...new Set(req.body.kinds)] : null;
+    if (!kinds || kinds.some((k) => k !== 'ebook' && k !== 'audiobook')) throw Object.assign(new Error('Choose ebook, audiobook or both'), { statusCode: 400 });
+    return setFollow(num(req.params.id), kinds as Kind[]);
+  });
   app.get<Id>('/api/series/:id', async (req) => seriesDetail(num(req.params.id)));
   app.get('/api/series-tracker', async (req) => {
     if ((req.query as { fresh?: string }).fresh) cacheExpire('series:');

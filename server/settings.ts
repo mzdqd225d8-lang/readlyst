@@ -14,6 +14,12 @@ export interface Settings {
     ebookFormats: string[];
     audioFormats: string[];
   };
+  ntfy: { url: string; topic: string; token: string };
+  discord: { webhook: string };
+  /** What is worth a message, and the address its links open. */
+  notify: { ready: boolean; needs: boolean; reminders: boolean; series: boolean; address: string };
+  /** Look for a new Readlyst once a day. */
+  updates: { check: boolean };
   /** How old Discover may get before it is fetched again. 0 means only on request. */
   discover: { refreshHours: number };
 }
@@ -21,6 +27,7 @@ export interface Settings {
 export const SECRET_MASK = '••••••••';
 const SECRETS: Record<string, string[]> = {
   hardcover: ['token'], bookorbit: ['apiKey'], prowlarr: ['apiKey'], qbittorrent: ['password'], sabnzbd: ['apiKey'],
+  ntfy: ['token'], discord: ['webhook'],
 };
 
 const DEFAULTS: Settings = {
@@ -30,6 +37,10 @@ const DEFAULTS: Settings = {
   qbittorrent: { url: '', username: '', password: '', path: '/downloads', category: '' },
   sabnzbd: { url: '', apiKey: '', path: '/downloads' },
   requests: { autoGrab: true, transfer: 'auto', ebookFormats: ['epub', 'azw3', 'mobi', 'pdf'], audioFormats: ['m4b', 'mp3'] },
+  ntfy: { url: 'https://ntfy.sh', topic: '', token: '' },
+  discord: { webhook: '' },
+  notify: { ready: true, needs: true, reminders: true, series: true, address: '' },
+  updates: { check: true },
   discover: { refreshHours: 24 },
 };
 
@@ -65,11 +76,21 @@ function cleanValue(key: string, value: unknown, current: unknown): unknown {
   if (Array.isArray(current)) return Array.isArray(value) ? value.map(String).slice(0, 12) : current;
   const text = String(value ?? '').trim();
   if (key === 'transfer') return ['auto', 'copy', 'move'].includes(text) ? text : current;
-  if (key === 'url' || key === 'publicUrl') {
+  if (key === 'url' || key === 'publicUrl' || key === 'address') {
     if (!text) return '';
     const url = URL.parse(/^https?:\/\//i.test(text) ? text : `http://${text}`);
     if (!url) throw Object.assign(new Error(`"${text}" is not a web address`), { statusCode: 400 });
     return url.href.replace(/\/+$/, '');
+  }
+  if (key === 'webhook') {
+    if (text && !/^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\/\d+\/[\w-]+$/.test(text)) throw Object.assign(new Error('That isn’t a Discord webhook address. It starts with https://discord.com/api/webhooks/'), { statusCode: 400 });
+    return text;
+  }
+  if (key === 'topic') {
+    // People paste the whole address as often as the name at the end of it.
+    const topic = text.replace(/\/+$/, '').split('/').at(-1)!;
+    if (topic && !/^[-_A-Za-z0-9]{1,64}$/.test(topic)) throw Object.assign(new Error('A topic can only have letters, numbers, dashes and underscores'), { statusCode: 400 });
+    return topic;
   }
   if (key === 'token') return text.replace(/^["']|["']$/g, '').replace(/^bearer\s+/i, '');
   return text;

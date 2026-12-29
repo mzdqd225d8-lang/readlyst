@@ -92,7 +92,7 @@ export function orbitCard(book: OrbitRow): ShelfCard {
 // ---- library page ----
 
 export interface LibraryQuery {
-  source?: string; q?: string; format?: string; shelf?: string; missing?: string; unmatched?: string; sort?: string; page?: string; rows?: string;
+  all?: string; source?: string; q?: string; format?: string; shelf?: string; missing?: string; unmatched?: string; sort?: string; page?: string; rows?: string;
 }
 const PAGE = 60;
 const ROW = 24;
@@ -153,6 +153,8 @@ export async function browse(query: LibraryQuery) {
     items = items.filter((c) => onRow(c, query.shelf!));
     if (query.shelf === 'new' && !query.sort) items.sort(byOrbit);
   }
+  // Every match at once, for ticking off which ones to request.
+  if (query.all === '1') return { items: items.slice(0, 3000), rows: null, total: items.length, page: 0, more: false, counts, formats: [] as string[] };
   const page = Math.max(0, Number(query.page) || 0);
   const formats = [...new Set(orbit.flatMap((b) => b.formats))].sort();
   if (query.rows === '1') {
@@ -178,6 +180,16 @@ async function withCovers(shown: ShelfCard[]): Promise<ShelfCard[]> {
 }
 
 const orbitCount = () => new Set(orbit.map((b) => (b.hardcoverId ? `h${b.hardcoverId}` : `b${b.id}`))).size;
+
+/** Keeps the shelves here in step with a change just made on Hardcover, without a whole sync. */
+export function noteShelf(card: Card, shelf: number, myRating: number | null, addedAt: string | null): void {
+  const held = shelved.get(card.id);
+  db.prepare('INSERT OR REPLACE INTO hardcover_books (id, shelf, my_rating, added_at, genres, card) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(card.id, shelf, myRating, addedAt ?? held?.addedAt ?? new Date().toISOString().slice(0, 10), JSON.stringify(held?.genres ?? []), JSON.stringify(card));
+  loadIndex();
+  // A sync under way may have read the old shelf already.
+  if (running) void running.then(() => syncLibraries());
+}
 
 // ---- syncing ----
 

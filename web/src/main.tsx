@@ -38,6 +38,7 @@ function Shell() {
   const { pathname } = useLocation();
   useEffect(() => { scrollTo(0, 0); }, [pathname]);
   const requests = useQuery({ queryKey: ['requests'], queryFn: () => api<{ items: RequestItem[] }>('/requests'), refetchInterval: 15_000 });
+  const update = useQuery<State>({ queryKey: ['state'], enabled: false }).data?.update;
   const waiting = new Set(requests.data?.items.filter(needsReader).map((r) => r.hardcoverId)).size;
   return (
     <div className="app">
@@ -49,7 +50,7 @@ function Shell() {
           <NavLink to="/library"><LibraryBig size={19} aria-hidden /><span>Library</span></NavLink>
           <NavLink to="/series"><ListChecks size={19} aria-hidden /><span>Series</span></NavLink>
           <NavLink to="/requests"><Inbox size={19} aria-hidden /><span>Requests</span>{waiting > 0 && <em aria-label={`${waiting} need you`}>{waiting}</em>}</NavLink>
-          <NavLink to="/settings"><Settings2 size={19} aria-hidden /><span>Settings</span></NavLink>
+          <NavLink to="/settings"><Settings2 size={19} aria-hidden /><span>Settings</span>{update && <em className="dot" aria-label={`Readlyst ${update} is available`} />}</NavLink>
         </nav>
         <SearchBox />
       </header>

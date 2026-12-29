@@ -6,8 +6,8 @@ Discover books through Hardcover, see what you already have in BookOrbit, and re
 
 You need Docker, a running BookOrbit, and somewhere to get books from: Prowlarr with an indexer and a download client, a source plugin, or magnet links you find yourself.
 
-1. Copy `.env.example` to `.env` and fill in the two folder paths.
-2. Run `docker compose up -d --build`.
+1. Download [docker-compose.yml](docker-compose.yml) and [.env.example](.env.example) into an empty folder. Rename the second one to `.env` and fill in the two folder paths.
+2. Run `docker compose up -d`.
 3. Open `http://your-server:8788` and create your login.
 4. Follow the setup steps. They connect Hardcover (a free account is needed), BookOrbit, Prowlarr and qBittorrent, then test every connection and folder. You can skip any step and finish it later in Settings.
 
@@ -24,8 +24,15 @@ Use addresses the container can reach, such as `http://192.168.1.10:3000`. `loca
 
 ## Update
 
-1. Copy the new files over the old ones. Your `.env` and `data` folder aren't in the download, so they stay as they are.
-2. Run `docker compose up -d --build`.
+In the folder with your `docker-compose.yml`:
+
+```
+docker compose pull; docker compose up -d
+```
+
+Your settings and books are in the `data` folder and stay as they are. **Settings > Updates** says when there is a new version. For that, Readlyst reads the newest version number from GitHub once a day. You can turn it off there.
+
+To build it yourself instead, run `docker build -t ghcr.io/mzdqd225d8-lang/readlyst:latest .` in this folder, then `docker compose up -d`.
 
 ## Discover without a library
 
@@ -38,6 +45,20 @@ Each Hardcover shelf is a row, and **See all** opens it as a list. To find books
 ## Series
 
 **Series** lists every series with a book in BookOrbit, and those you've read to the end on Hardcover. It opens on all of them, with the file types you have under each cover. Books that are out and not in BookOrbit say **Missing**. Books that aren't out yet have a dashed outline and their date. You can request any or all of them. Book lists are checked daily, or when you press **Check for new books**.
+
+**Follow** a series to have its new books requested for you, in the formats you choose, on the day they come out. Books that are already out when you press it aren't requested.
+
+## Requesting several books
+
+**Request several** in the Library opens a shelf as a list to tick. With **Show** on **Ebook but no audiobook**, it lists only what's missing. Up to 400 books and formats go in one request.
+
+## Your shelf and rating
+
+Each book page shows your Hardcover shelf and rating, and changes both. This needs a Hardcover token that may change your library: the link in Settings asks for it. Readlyst never removes a book from Hardcover.
+
+## Notifications
+
+**Settings > Notifications** sends a message through [ntfy](https://ntfy.sh) or a Discord webhook when a book is ready to import, a request needs you, a reminder is due, or a followed series has a new book. Messages contain book titles, so pick an ntfy topic nobody can guess.
 
 ## Matching BookOrbit to Hardcover
 

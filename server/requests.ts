@@ -13,6 +13,7 @@ import { pluginTorrent } from './plugins.ts';
 import { packBook, Unsure, type PackBook } from './pack.ts';
 import { grab } from './prowlarr.ts';
 import { findReleases, hasSource } from './sources.ts';
+import { seen } from './notify.ts';
 import { settings } from './settings.ts';
 import { addMagnet, addTorrent, sendAndIdentify, trackerFor } from './clients.ts';
 import type { Card, Kind, Release, RequestStatus, Words } from './types.ts';
@@ -38,6 +39,7 @@ function get(id: number): Request {
   if (!row) throw bad('That request no longer exists', 404);
   return fromRow(row);
 }
+export const isRequested = (hardcoverId: number, kind: Kind) => Boolean(db.prepare("SELECT 1 FROM requests WHERE hardcover_id = ? AND kind = ? AND status != 'done'").get(hardcoverId, kind));
 const exists = (id: number) => Boolean(db.prepare('SELECT 1 FROM requests WHERE id = ?').get(id));
 
 const COLUMNS: Record<string, string> = {
@@ -407,6 +409,7 @@ export const chooseRelease = (id: number, guid: string, indexerId: number) => ex
   const release = r.releases.find((x) => x.guid === guid && x.indexerId === indexerId);
   if (!release) throw bad('That release is no longer listed. Search again.');
   try { await send(r, release); } catch (err) { update(id, { status: 'failed', detail: (err as Error).message }); }
+  seen(id);
   return getRequest(id);
 });
 
@@ -422,6 +425,7 @@ export const searchAgain = (id: number, words?: Words) => exclusive(id, async ()
   update(id, releases.length && !(!words && releases.every((x) => x.otherAuthor))
     ? { status: 'choose', releases, detail: ['Pick the release you want.', ...problems].join(' '), nextAt: null }
     : { ...waiting(r, releases.length ? OTHERS : NOTHING, problems), releases });
+  seen(id);
   return getRequest(id);
 });
 
@@ -448,6 +452,7 @@ export const pickFiles = (id: number, entry: string) => exclusive(id, async () =
   const path = await insideDownloads(join(config.downloadsDir, entry)).catch(() => { throw bad('Readlyst can’t find that in the downloads folder'); });
   clearDirect(id);
   try { await deliver(r, path); } catch (err) { update(id, stopped(err)); }
+  seen(id);
   return getRequest(id);
 });
 

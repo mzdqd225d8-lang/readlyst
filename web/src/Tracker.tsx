@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { CalendarClock, Check, Magnet, Plus, RefreshCw } from 'lucide-react';
-import { useState } from 'react';
+import { Bell, BellRing, CalendarClock, Check, Magnet, Plus, RefreshCw } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api, client, refreshBooks, type Kind, type ShelfCard, type State, type Tracker } from './api.ts';
 import { bookLink, Cover, Dialog, Empty, FormatPicker, Formats, kindsOf, lacking, lastFormat, longDate, MagnetFields, Problem, requestBooks, Sent, Spinner, STATUS, type Links } from './parts.tsx';
@@ -18,6 +18,7 @@ const VIEWS: { key: string; label: string; test: (s: Tracked, lens: Lens) => boo
   { key: 'missing', label: 'Missing books', test: (s, l) => !complete(s, l), none: 'Nothing is missing from your series.' },
   { key: 'complete', label: 'Complete', test: complete, none: 'No complete series yet.' },
   { key: 'coming', label: 'Coming soon', test: (s) => s.coming.length > 0, none: 'No new books are announced in your series.' },
+  { key: 'following', label: 'Following', test: (s) => Boolean(s.following), none: 'You aren’t following any series yet. Press Follow on one, and Readlyst requests its new books for you.' },
   { key: 'read', label: 'Read, not in BookOrbit', test: (s, l) => s.allRead && !complete(s, l), none: 'Every series you’ve finished on Hardcover is in BookOrbit.' },
 ];
 
@@ -76,8 +77,9 @@ function Track({ series: s, lens, onAsk }: { series: Tracked; lens: Lens; onAsk:
   return (
     <article className="track">
       <header><div><h2><Link to={`/series/${s.id}`}>{s.name}</Link></h2><p>{facts.join(', ')}</p></div>
+        <div className="track-actions"><FollowButton series={s} />
         {openings.length > 0 ? <button className={`button ${missing.length ? '' : 'second'}`} onClick={onAsk}><Plus size={17} aria-hidden />{missing.length ? `Request ${missing.length} missing` : 'Request upcoming'}</button>
-          : complete(s, lens) && <span className="badge done"><Check size={13} aria-hidden />Complete</span>}
+          : complete(s, lens) && <span className="badge done"><Check size={13} aria-hidden />Complete</span>}</div>
       </header>
       <div className="strip" tabIndex={0} role="group" aria-label={`Books in ${s.name}`}>
         {[...s.out.map((b) => ({ b, ...mark(b, false) })), ...s.coming.map((b) => ({ b, ...mark(b, true) }))].map(({ b, cls, note }) => (
@@ -87,8 +89,35 @@ function Track({ series: s, lens, onAsk }: { series: Tracked; lens: Lens; onAsk:
   );
 }
 
+/** Opens the choice of formats that new books in a series are requested in. */
+export function FollowButton({ series }: { series: { id: number; name: string; following: Kind[] | null } }) {
+  const [open, setOpen] = useState(false);
+  const on = series.following;
+  return (
+    <><button className={`button second ${on ? 'following' : ''}`} onClick={() => setOpen(true)} aria-label={on ? `Following ${series.name}` : `Follow ${series.name}`}>{on ? <BellRing size={16} aria-hidden /> : <Bell size={16} aria-hidden />}{on ? 'Following' : 'Follow'}</button>
+      {open && <FollowDialog series={series} onClose={() => setOpen(false)} />}</>
+  );
+}
+
+function FollowDialog({ series: { id, name, following }, onClose }: { series: { id: number; name: string; following: Kind[] | null }; onClose: () => void }) {
+  const [format, setFormat] = useState<Kind | 'both'>(following ? (following.length > 1 ? 'both' : following[0]!) : lastFormat());
+  const save = useMutation({ mutationFn: (kinds: Kind[]) => api(`/series/${id}/follow`, 'PUT', { kinds }), onSuccess: async () => { await refreshBooks(); onClose(); } });
+  return (
+    <Dialog title={`Follow ${name}`} onClose={onClose}>
+      <h2>{following ? `Following ${name}` : `Follow ${name}?`}</h2>
+      <p className="muted">When a new book in this series comes out, Readlyst requests it for you. Books that are already out aren’t requested.</p>
+      <form className="series-ask" onSubmit={(e) => { e.preventDefault(); save.mutate(kindsOf(format)); }}>
+        <FormatPicker value={format} onChange={setFormat} />
+        {save.isError && <Problem error={save.error} />}
+        <div className="row"><button className="button" disabled={save.isPending}>{save.isPending ? 'Saving…' : following ? 'Save' : 'Follow'}</button>
+          {following && <button type="button" className="quiet" disabled={save.isPending} onClick={() => save.mutate([])}>Stop following</button>}</div>
+      </form>
+    </Dialog>
+  );
+}
+
 /** Asks for several books of a series at once. Released ones you lack are ticked; upcoming ones are yours to add. */
-export function SeriesAsk({ series, lens = '', onClose }: { series: Pick<Tracked, 'name' | 'out' | 'coming'>; lens?: Lens; onClose: () => void }) {
+export function SeriesAsk({ series, lens = '', list, onClose }: { series: Pick<Tracked, 'name' | 'out' | 'coming'>; lens?: Lens; /** Any books, not one series: nothing is ticked beforehand. */ list?: boolean; onClose: () => void }) {
   // Kept as it was when opened, so the list doesn't change under the reader's hands.
   const [{ name, out, coming }] = useState(series);
   const [links, setLinks] = useState<ReadonlyMap<number, Links>>(new Map());
@@ -97,9 +126,12 @@ export function SeriesAsk({ series, lens = '', onClose }: { series: Pick<Tracked
   const [format, setFormat] = useState<Kind | 'both'>(lens || lastFormat());
   const [changed, setChanged] = useState<ReadonlyMap<number, boolean>>(new Map());
   const kinds = kindsOf(format);
-  const books = [...out, ...coming].filter((b) => lacking(b, kinds).length);
-  const picked = (b: ShelfCard) => changed.get(b.id!) ?? (out.includes(b) && !has(b, lens));
-  const chosen = books.filter(picked);
+  const [text, setText] = useState('');
+  const all = [...out, ...coming].filter((b) => lacking(b, kinds).length);
+  const needle = text.trim().toLowerCase();
+  const books = needle ? all.filter((b) => `${b.title} ${b.authors.join(' ')} ${b.series?.name ?? ''}`.toLowerCase().includes(needle)) : all;
+  const picked = (b: ShelfCard) => changed.get(b.id!) ?? (!list && out.includes(b) && !has(b, lens));
+  const chosen = all.filter(picked);
   /** A book's own link comes first, then the series one. Books that aren't out can't be in a torrent yet. */
   const linkFor = (b: ShelfCard, kind: Kind) => {
     const own = links.get(b.id!)?.[kind]?.trim();
@@ -113,21 +145,22 @@ export function SeriesAsk({ series, lens = '', onClose }: { series: Pick<Tracked
     if (!next.delete(b.id!)) { next.add(b.id!); setChanged(new Map(changed).set(b.id!, true)); }
     setOpened(next);
   };
-  const every = books.length > 0 && chosen.length === books.length;
-  const note = (b: ShelfCard) => [coming.includes(b) && (b.releaseDate ? `out ${longDate(b.releaseDate)}` : 'no date yet'), b.owned && `you have the ${b.owned.kinds.join(' and ')}`].filter(Boolean).join(', ');
+  const every = books.length > 0 && books.every(picked);
+  const note = (b: ShelfCard): ReactNode => [list && b.authors[0], coming.includes(b) && (b.releaseDate ? `out ${longDate(b.releaseDate)}` : 'no date yet'), b.owned && `you have the ${b.owned.kinds.join(' and ')}`].filter(Boolean).join(', ');
   return (
     <Dialog title={`Request ${name}`} onClose={onClose}>
       <h2>{name}</h2>
       {send.isSuccess ? <Sent result={send.data} onClose={onClose} /> : (
         <form className="series-ask" onSubmit={(e) => { e.preventDefault(); send.mutate(); }}>
           <FormatPicker value={format} onChange={setFormat} />
-          {books.length ? <div>
-            <div className="pick-tools"><button type="button" className="quiet" onClick={() => setChanged(new Map(books.map((b) => [b.id!, !every])))}>{every ? 'Clear all' : 'Select all'}</button>
-              <button type="button" className="quiet" aria-expanded={pack !== null} onClick={() => setPack(pack ? null : {})}><Magnet size={15} aria-hidden />{pack ? 'Remove series magnet' : 'One magnet for the series'}</button></div>
+          {all.length ? <div>
+            {list && all.length > 12 && <label className="field"><span className="sr">Search this list</span><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search this list" /></label>}
+            <div className="pick-tools"><button type="button" className="quiet" onClick={() => setChanged(new Map([...changed, ...books.map((b) => [b.id!, !every] as const)]))}>{every ? 'Clear all' : `Select all${list ? ` ${books.length}` : ''}`}</button>
+              {!list && <button type="button" className="quiet" aria-expanded={pack !== null} onClick={() => setPack(pack ? null : {})}><Magnet size={15} aria-hidden />{pack ? 'Remove series magnet' : 'One magnet for the series'}</button>}</div>
             {pack && <div className="pack"><MagnetFields kinds={kinds} links={pack} onChange={setPack} />
               <p className="muted small">Used for every ticked book that’s already out. Readlyst picks out each book’s files and asks you if it isn’t sure.</p></div>}
             <ul className="pick-list">{books.map((b) => (
-              <li key={b.id}><label><input type="checkbox" checked={picked(b)} onChange={(e) => setChanged(new Map(changed).set(b.id!, e.target.checked))} /><span>{b.series?.position}. {b.title}{note(b) && <small>{note(b)}</small>}</span></label>
+              <li key={b.id}><label><input type="checkbox" checked={picked(b)} onChange={(e) => setChanged(new Map(changed).set(b.id!, e.target.checked))} /><span>{list ? '' : `${b.series?.position}. `}{b.title}{note(b) && <small>{note(b)}</small>}</span></label>
                 <button type="button" className={`icon ${lacking(b, kinds).some((k) => links.get(b.id!)?.[k]?.trim()) ? 'filled' : ''}`} title="Use a magnet link" aria-label={`Use a magnet link for ${b.title}`} aria-expanded={opened.has(b.id!)} onClick={() => toggle(b)}><Magnet size={16} aria-hidden /></button>
                 {opened.has(b.id!) && <MagnetFields kinds={lacking(b, kinds)} links={links.get(b.id!) ?? {}} empty={pack ? 'Empty: use the series magnet' : undefined} onChange={(l) => setLinks(new Map(links).set(b.id!, l))} />}</li>))}
             </ul></div> : <p className="muted">You already have or requested every book in this format.</p>}

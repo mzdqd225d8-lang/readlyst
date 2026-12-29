@@ -2,6 +2,7 @@ import { orbitDetail } from './bookorbit.ts';
 import { CARD, cardsByIds, hardcover, idList, safeUrl, tagsIn, toCard } from './hardcover.ts';
 import { decorate, orbitBooks, orbitCard, searchDocuments } from './library.ts';
 import { ServiceError } from './fetch.ts';
+import { follows } from './follows.ts';
 import { isMain } from './tracker.ts';
 import type { Card, ShelfCard } from './types.ts';
 
@@ -86,6 +87,7 @@ export async function seriesDetail(id: number) {
     id: row.id, name: row.name, author: row.author?.name ?? null, description: plainText(row.description) || null,
     completed: row.is_completed as boolean | null, primaryCount: row.primary_books_count as number | null,
     hardcoverUrl: `https://hardcover.app/series/${encodeURIComponent(row.slug)}`,
+    following: follows().get(id)?.kinds ?? null,
     main: decorate(cards.filter(isMain)),
     extras: decorate(cards.filter((c) => !isMain(c))),
   };

@@ -41,11 +41,13 @@ db.exec(`
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS follows (series_id INTEGER PRIMARY KEY, name TEXT NOT NULL, kinds TEXT NOT NULL, known TEXT NOT NULL, since TEXT NOT NULL);
 `);
 
 // Columns that came later than the first version.
 const requestColumns = new Set((db.prepare('PRAGMA table_info(requests)').all() as { name: string }[]).map((c) => c.name));
 for (const column of ['check_days', 'remind_at']) if (!requestColumns.has(column)) db.exec(`ALTER TABLE requests ADD COLUMN ${column} INTEGER`);
+if (!requestColumns.has('notified')) db.exec('ALTER TABLE requests ADD COLUMN notified TEXT');
 
 export function tx<T>(fn: () => T): T {
   db.exec('BEGIN');

@@ -1,14 +1,23 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowDownUp, ArrowLeft, ArrowRight, ListFilter, RefreshCw, Search } from 'lucide-react';
+import { SeriesAsk } from './Tracker.tsx';
+import { ArrowDownUp, ArrowLeft, ArrowRight, ListFilter, ListPlus, RefreshCw, Search } from 'lucide-react';
 import { useDeferredValue, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api, client, type Kind, type Library, type ShelfCard, type State } from './api.ts';
-import { Empty, Problem, SHELVES, Shelf, Spinner, Tile, TileSkeletons } from './parts.tsx';
+import { Dialog, Empty, isFuture, missingKinds, Problem, SHELVES, Shelf, Spinner, Tile, TileSkeletons } from './parts.tsx';
 
 const SOURCES = [['all', 'Everything'], ['bookorbit', 'In BookOrbit'], ['hardcover', 'Your Hardcover']] as const;
 const ROW_NAMES: Record<string, string> = { ...SHELVES, new: 'Recently added to BookOrbit', none: 'Not on a Hardcover shelf', all: 'All books' };
 const WANT: Record<string, Kind> = { 'need-audiobook': 'audiobook', 'need-ebook': 'ebook' };
 const keyOf = (b: ShelfCard) => (b.id ? `h${b.id}` : `b${b.owned?.id}`);
+
+/** Ticks off which books of a shelf or filter to request. */
+function BulkAsk({ query, name, want, onClose }: { query: string; name: string; want?: Kind; onClose: () => void }) {
+  const list = useQuery({ queryKey: ['library', 'all', query], queryFn: () => api<Library>(`/library?${query}`), staleTime: 0 });
+  if (!list.data) return <Dialog title={`Request from ${name}`} onClose={onClose}><h2>{name}</h2>{list.isError ? <Problem error={list.error} /> : <Spinner label="Listing the books" />}</Dialog>;
+  const books = list.data.items.filter((b) => b.id && missingKinds(b).length);
+  return <SeriesAsk list lens={want} series={{ name, out: books.filter((b) => !isFuture(b)), coming: books.filter((b) => isFuture(b)) }} onClose={onClose} />;
+}
 
 export function LibraryPage() {
   const [params, setParams] = useSearchParams();
@@ -43,6 +52,10 @@ export function LibraryPage() {
   const report = state.data?.sync;
   const connected = state.data?.connected;
   const lacking = source === 'bookorbit' ? !connected?.bookorbit && 'BookOrbit' : source === 'hardcover' ? !connected?.hardcover && 'Hardcover' : !connected?.bookorbit && !connected?.hardcover && 'BookOrbit and Hardcover';
+  const [asking, setAsking] = useState<string | null>(null);
+  // Offered where most of what is shown lacks something, and on any single shelf.
+  const offers = (key: string) => key !== 'new' || Boolean(WANT[format]);
+  const several = (key: string) => offers(key) && !unmatched && <button className="quiet" onClick={() => setAsking(key)} aria-label={`Request several from ${ROW_NAMES[key]}`}><ListPlus size={16} aria-hidden />Request several</button>;
   const tile = (b: ShelfCard, eager: boolean, row = shelf) => (
     <Tile key={keyOf(b)} book={b} action eager={eager} want={WANT[format]} note={b.shelf && source !== 'bookorbit' && !SHELVES[Number(row)] ? SHELVES[b.shelf] : b.series ? `${b.series.name}${b.series.position != null ? ` #${b.series.position}` : ''}` : undefined} />);
 
@@ -75,14 +88,14 @@ export function LibraryPage() {
       </div>
       {source !== 'hardcover' && report?.bookorbit && <Problem error={`BookOrbit didn’t sync: ${report.bookorbit}`} />}
       {source !== 'bookorbit' && report?.hardcover && <Problem error={`Hardcover didn’t sync: ${report.hardcover}`} />}
-      {shelf && <header className="shelf-head"><Link className="quiet" to={to({ shelf: '' })}><ArrowLeft size={16} aria-hidden />All shelves</Link><h2>{ROW_NAMES[shelf] ?? 'Books'}{first && !rows && <small>{first.total}</small>}</h2></header>}
+      {shelf && <header className="shelf-head"><Link className="quiet" to={to({ shelf: '' })}><ArrowLeft size={16} aria-hidden />All shelves</Link><h2>{ROW_NAMES[shelf] ?? 'Books'}{first && !rows && <small>{first.total}</small>}</h2>{several(shelf)}</header>}
       {list.isError ? <Problem error={list.error} retry={() => void list.refetch()} /> : lacking && !first?.total ? (
         <Empty title={`Connect ${lacking}`}><p>Your books show up here once Readlyst can read them.</p><Link className="button" to="/settings">Open Settings</Link></Empty>
       ) : list.isPending ? <div className="grid"><TileSkeletons n={12} /></div> : !first?.total ? (
         report?.running ? <Spinner label="Reading your libraries" /> : <Empty title="No books match"><p>Try a different filter, or sync if you’ve just added something.</p></Empty>
       ) : rows ? rows.map((r, n) => (
         <section className="library-row" key={r.key}>
-          <header className="section-head"><h2>{ROW_NAMES[r.key]}<small>{r.total}</small></h2><Link className="quiet" to={to({ shelf: r.key })} aria-label={`See all in ${ROW_NAMES[r.key]}`}>See all<ArrowRight size={15} aria-hidden /></Link></header>
+          <header className="section-head"><h2>{ROW_NAMES[r.key]}<small>{r.total}</small></h2><span className="row-links">{several(r.key)}<Link className="quiet" to={to({ shelf: r.key })} aria-label={`See all in ${ROW_NAMES[r.key]}`}>See all<ArrowRight size={15} aria-hidden /></Link></span></header>
           <Shelf label={ROW_NAMES[r.key]!}>{r.items.map((b, i) => tile(b, n < 2 && i < 8, r.key))}</Shelf>
         </section>)) : (
         <>
@@ -90,6 +103,7 @@ export function LibraryPage() {
           {list.hasNextPage && <button className="button second more" onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>{list.isFetchingNextPage ? 'Loading…' : `Show more (${first!.total - books.length} left)`}</button>}
         </>
       )}
+      {asking && <BulkAsk query={change(params, { shelf: asking === 'all' ? '' : asking, all: '1' }).toString()} name={ROW_NAMES[asking] ?? 'Books'} want={WANT[format]} onClose={() => setAsking(null)} />}
     </>
   );
 }

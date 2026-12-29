@@ -1,13 +1,13 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Bookmark, Check as CheckIcon, CircleHelp, Compass, Download, ExternalLink, Library, LogOut, Radar, RefreshCw, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { ArrowUpCircle, Bell, Bookmark, Check as CheckIcon, CircleHelp, Compass, Download, ExternalLink, Library, LogOut, Radar, RefreshCw, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useParams } from 'react-router';
-import { api, client, type Check, type Settings, type SettingsPage as Page } from './api.ts';
+import { api, client, type Check, type Settings, type SettingsPage as Page, type State, type Version } from './api.ts';
 import { Problem, Spinner } from './parts.tsx';
 import { Plugins } from './Plugins.tsx';
 
 const JOIN_LINK = 'https://hardcover.app/join';
-const TOKEN_LINK = 'https://hardcover.app/account/api/keys/new?scope=read:me:content+read:library+read:catalog+read:vibes';
+const TOKEN_LINK = 'https://hardcover.app/account/api/keys/new?scope=read:me:content+read:library+read:catalog+read:vibes+write:library';
 export type Group = keyof Settings;
 type Draft = Record<string, Record<string, unknown>>;
 
@@ -16,8 +16,10 @@ const SECTIONS: { key: string; label: string; about: string; icon: typeof Librar
   { key: 'sources', label: 'Sources', about: 'Prowlarr, plugins', icon: Radar, groups: ['prowlarr'] },
   { key: 'downloads', label: 'Downloads', about: 'qBittorrent, SABnzbd', icon: Download, groups: ['qbittorrent', 'sabnzbd'] },
   { key: 'requests', label: 'Requests', about: 'Formats, automatic picks', icon: Bookmark, groups: ['requests'] },
+  { key: 'notifications', label: 'Notifications', about: 'Phone, Discord', icon: Bell, groups: ['ntfy', 'discord', 'notify'] },
   { key: 'checks', label: 'Checks', about: 'Test everything and the folders', icon: ShieldCheck, groups: [] },
   { key: 'discover', label: 'Discover', about: 'How often it refreshes', icon: Compass, groups: ['discover'] },
+  { key: 'updates', label: 'Updates', about: 'Version, how to update', icon: ArrowUpCircle, groups: ['updates'] },
 ];
 
 export function SettingsPage() {
@@ -26,6 +28,9 @@ export function SettingsPage() {
   if (!page.data) return <Spinner label="Loading settings" />;
   return <Form page={page.data} />;
 }
+
+const newTopic = () => `readlyst-${[...crypto.getRandomValues(new Uint8Array(12))].map((n) => 'abcdefghjkmnpqrstuvwxyz23456789'[n % 31]).join('')}`;
+const MESSAGES = [['ready', 'A book is ready to import'], ['needs', 'A request needs me, or has stopped'], ['reminders', 'A reminder is due'], ['series', 'A new book is out in a series I follow']] as const;
 
 /** The form for each service, shared by this page and the setup steps. */
 export function useServices(page: Page, onTested?: (group: Group, ok: boolean) => void) {
@@ -60,18 +65,27 @@ export function useServices(page: Page, onTested?: (group: Group, ok: boolean) =
         {field('sabnzbd', 'url', 'Address', { placeholder: 'http://sabnzbd:8080' })}{field('sabnzbd', 'apiKey', 'API key', { type: 'password' })}
         {field('sabnzbd', 'path', 'Downloads folder inside SABnzbd', { hint: `The path SABnzbd uses for the folder Readlyst sees as ${folders.downloadsDir}.` })}
       </Service>,
+    ntfy: <Service group="ntfy" title="Phone and desktop, through ntfy" optional {...card} intro={<>Install the free <a href="https://ntfy.sh" target="_blank" rel="noreferrer">ntfy app<ExternalLink size={13} aria-hidden /></a> on your phone, add a subscription there, and enter the same topic here.</>}>
+        {field('ntfy', 'topic', 'Topic', { placeholder: 'readlyst-k3v9x2', hint: <>Anyone who knows the topic can read the messages, so make it hard to guess. <button type="button" className="quiet" onClick={() => set('ntfy', 'topic', newTopic())}>Make one for me</button></> })}
+        {field('ntfy', 'url', 'Server', { hint: 'Leave this as it is unless you run your own ntfy.' })}
+        {field('ntfy', 'token', 'Access token', { type: 'password', hint: 'Only for a topic you’ve protected.' })}
+      </Service>,
+    discord: <Service group="discord" title="Discord" optional {...card} intro="In Discord, open the channel’s settings, then Integrations > Webhooks. Create a webhook and copy its address.">
+        {field('discord', 'webhook', 'Webhook address', { type: 'password' })}
+      </Service>,
   };
-  return { draft, set, card, cards };
+  return { draft, set, card, cards, field };
 }
 
 function Form({ page }: { page: Page }) {
-  const { draft, set, card, cards } = useServices(page);
+  const { draft, set, card, cards, field } = useServices(page);
   const leave = useMutation({ mutationFn: () => api('/logout', 'POST', {}), onSuccess: () => { client.clear(); location.href = '/'; } });
+  const state = useQuery<State>({ queryKey: ['state'], enabled: false });
   const { folders } = page;
   const { section } = useParams();
   const at = SECTIONS.find((s) => s.key === section) ?? SECTIONS[0]!;
   const edited = (group: Group) => JSON.stringify(draft[group]) !== JSON.stringify(page.settings[group]);
-  const alert = (s: (typeof SECTIONS)[number]) => (s.groups.some(edited) ? 'Unsaved changes' : s.key === 'checks' && (folders.downloads || folders.dock) ? 'A folder needs attention' : null);
+  const alert = (s: (typeof SECTIONS)[number]) => (s.groups.some(edited) ? 'Unsaved changes' : s.key === 'checks' && (folders.downloads || folders.dock) ? 'A folder needs attention' : s.key === 'notifications' && page.notifyProblem ? 'Not getting through' : s.key === 'updates' && state.data?.update ? `${state.data.update} is available` : null);
   return (
     <div className="settings">
       <header className="page-head"><h1>Settings</h1><button className="quiet" onClick={() => leave.mutate()}><LogOut size={15} aria-hidden />Sign out</button></header>
@@ -84,6 +98,14 @@ function Form({ page }: { page: Page }) {
           {at.key === 'sources' && <>{cards.prowlarr}<Plugins /></>}
           {at.key === 'downloads' && <>{cards.qbittorrent}{cards.sabnzbd}</>}
           {at.key === 'checks' && <section className="card"><Checks /><p className="muted small">Prefer to be walked through it? <Link to="/welcome">Open the setup steps again</Link>. Nothing you’ve entered is lost.</p></section>}
+          {at.key === 'notifications' && <>
+            {page.notifyProblem && <Problem error={`The last message didn’t arrive. ${page.notifyProblem}`} />}
+            {cards.ntfy}{cards.discord}
+            <Service group="notify" title="What to tell me" {...card}>
+              {MESSAGES.map(([key, label]) => <label key={key} className="switch"><input type="checkbox" checked={Boolean(draft.notify![key])} onChange={(e) => set('notify', key, e.target.checked)} /><i aria-hidden />{label}</label>)}
+              {field('notify', 'address', 'Readlyst’s address', { placeholder: location.origin, hint: 'Where a message leads when you tap it. Use an address your phone can open.' })}
+            </Service>
+          </>}
           {at.key === 'requests' && <>
       <Service group="requests" title="Requests" {...card}>
         <label className="switch"><input type="checkbox" checked={Boolean(draft.requests!.autoGrab)} onChange={(e) => set('requests', 'autoGrab', e.target.checked)} /><i aria-hidden />Download the best release automatically</label>
@@ -94,6 +116,9 @@ function Form({ page }: { page: Page }) {
         <label>Audiobook formats, best first<input value={(draft.requests!.audioFormats as string[]).join(', ')} onChange={(e) => set('requests', 'audioFormats', e.target.value.toLowerCase().split(/[,\s]+/))} /></label>
       </Service>
           </>}
+          {at.key === 'updates' && <><Updates /><Service group="updates" title="Looking for updates" {...card} intro="Once a day, Readlyst asks GitHub for the number of the newest version. It sends nothing about you or your books, and never updates by itself.">
+            <label className="switch"><input type="checkbox" checked={Boolean(draft.updates!.check)} onChange={(e) => set('updates', 'check', e.target.checked)} /><i aria-hidden />Tell me when there’s a new version</label>
+          </Service></>}
           {at.key === 'discover' && <>
       <Service group="discover" title="Discover" {...card} intro="Suggestions are saved, so opening the page doesn’t ask Hardcover again. You can always refresh it from the page itself.">
         <label>Fetch new titles<select value={String(draft.discover!.refreshHours)} onChange={(e) => set('discover', 'refreshHours', Number(e.target.value))}>
@@ -103,6 +128,25 @@ function Form({ page }: { page: Page }) {
         </div>
       </div>
     </div>
+  );
+}
+
+const UPDATE = 'docker compose pull; docker compose up -d';
+
+function Updates() {
+  const report = useQuery({ queryKey: ['version'], queryFn: () => api<Version>('/version') });
+  const look = useMutation({ mutationFn: () => api<Version>('/version/check', 'POST', {}), onSuccess: (v) => { client.setQueryData(['version'], v); void client.invalidateQueries({ queryKey: ['state'] }); } });
+  const [copied, setCopied] = useState(false);
+  if (report.isError) return <Problem error={report.error} />;
+  if (!report.data) return <Spinner label="Reading the version" />;
+  const { version, update, notes, error, at } = report.data;
+  return (
+    <section className="card"><div className="card-head"><h2>{update ? `Readlyst ${update} is available` : `Readlyst ${version}`}</h2><button type="button" className="quiet" disabled={look.isPending} onClick={() => look.mutate()}><RefreshCw size={15} className={look.isPending ? 'spin' : ''} aria-hidden />Check now</button></div>
+      {update ? <p className="muted">You have {version}.{notes && <> <a href={notes} target="_blank" rel="noreferrer">What’s new<ExternalLink size={13} aria-hidden /></a></>}</p> : error ? <p className="muted">Couldn’t check for a newer version. {error}</p> : at ? <p className="muted">This is the newest version.</p> : null}
+      <p>To update, run this in your Readlyst folder. Your settings and books stay as they are.</p>
+      <div className="command"><code>{UPDATE}</code>{navigator.clipboard && <button type="button" className="button second" onClick={() => void navigator.clipboard.writeText(UPDATE).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy'}</button>}</div>
+      {look.isError && <Problem error={look.error} />}
+    </section>
   );
 }
 
@@ -122,17 +166,18 @@ export function Checks() {
 }
 
 function Service({ group, title, intro, optional, folds, draft, onSaved, onTested, children }: { group: Group; title: string; intro?: ReactNode; optional?: boolean; folds?: boolean; draft: Draft; onSaved: (saved: Settings, group: Group) => void; onTested?: (group: Group, ok: boolean) => void; children: ReactNode }) {
-  const testable = !['requests', 'discover'].includes(group);
+  const testable = !['requests', 'discover', 'notify', 'updates'].includes(group);
   const save = useMutation({
     mutationFn: async () => {
       const patch = { [group]: draft[group]! };
       const saved = await api<{ settings: Settings }>('/settings', 'PUT', patch);
-      const filled = Object.entries(draft[group]!).some(([k, v]) => ['url', 'token', 'apiKey'].includes(k) && v);
+      const filled = Object.entries(draft[group]!).some(([k, v]) => (group === 'ntfy' ? k === 'topic' : ['url', 'token', 'apiKey', 'webhook'].includes(k)) && v);
       return { saved, test: testable && filled ? await api<{ ok: boolean; message: string }>(`/settings/test/${group}`, 'POST', {}) : null };
     },
     onSuccess: ({ saved, test }) => {
       client.setQueryData<Page>(['settings'], (p) => p && { ...p, settings: saved.settings });
       onSaved(saved.settings, group);
+      if (['ntfy', 'discord', 'notify'].includes(group)) void client.invalidateQueries({ queryKey: ['settings'] });
       onTested?.(group, Boolean(test?.ok));
       void client.invalidateQueries({ queryKey: ['state'] });
     },

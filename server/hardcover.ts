@@ -22,7 +22,12 @@ let refilledAt = Date.now();
 let queue: Promise<void> = Promise.resolve();
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+const urgent = new AsyncLocalStorage<boolean>();
+/** For something the reader is waiting on. It goes ahead of the queue, using the room left between our burst and Hardcover's. */
+export const urgently = <T>(fn: () => Promise<T>): Promise<T> => urgent.run(true, fn);
+
 function takeTurn(): Promise<void> {
+  if (urgent.getStore()) { allowance -= 1; return Promise.resolve(); }
   queue = queue.then(async () => {
     const now = Date.now();
     allowance = Math.min(8, allowance + (now - refilledAt) / 1000);
@@ -41,9 +46,9 @@ const skipCache = new AsyncLocalStorage<boolean>();
 /** Runs something that wants current answers. Saved ones are still used if Hardcover can't be reached. */
 export const withFreshAnswers = <T>(fn: () => Promise<T>): Promise<T> => skipCache.run(true, fn);
 
-export interface QueryOptions { ttlMs?: number; token?: string }
+export interface QueryOptions { ttlMs?: number; token?: string; /** It changes something, so it must never be sent twice. */ write?: boolean }
 
-export async function hardcover<T = Row>(query: string, variables: Record<string, unknown> = {}, { ttlMs = 0, token }: QueryOptions = {}): Promise<T> {
+export async function hardcover<T = Row>(query: string, variables: Record<string, unknown> = {}, { ttlMs = 0, token, write }: QueryOptions = {}): Promise<T> {
   const key = token ?? settings().hardcover.token;
   if (!key) throw new ServiceError('Hardcover is not connected yet');
   const hash = createHash('sha256').update(JSON.stringify([key, query, variables])).digest('hex');
@@ -53,7 +58,7 @@ export async function hardcover<T = Row>(query: string, variables: Record<string
     if (hit) return hit;
   }
   try {
-    const data = await send<T>(query, variables, key);
+    const data = await send<T>(query, variables, key, write);
     if (ttlMs) cacheSet(cacheKey, data, ttlMs);
     return data;
   } catch (err) {
@@ -63,11 +68,11 @@ export async function hardcover<T = Row>(query: string, variables: Record<string
   }
 }
 
-async function send<T>(query: string, variables: Record<string, unknown>, key: string): Promise<T> {
+async function send<T>(query: string, variables: Record<string, unknown>, key: string, write = false): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     await takeTurn();
     const res = await call(config.hardcoverUrl, {
-      service: 'Hardcover', method: 'POST', timeoutMs: 40_000, readOnly: true, fixedAddress: true,
+      service: 'Hardcover', method: 'POST', timeoutMs: 40_000, readOnly: !write, fixedAddress: true,
       headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
       body: JSON.stringify({ query, variables }),
     });
@@ -80,6 +85,7 @@ async function send<T>(query: string, variables: Record<string, unknown>, key: s
     let body: Row = {};
     try { body = JSON.parse(text); } catch { /* reported below */ }
     if (res.status === 401) throw new ServiceError('Hardcover refused the token. It may have expired.', 401);
+    if (write && (body.error === 'insufficient_scope' || res.status === 403)) throw new ServiceError('Your Hardcover token can only read, so Readlyst can’t change your shelves yet. Create a new token in Settings.', 403);
     if (body.error === 'insufficient_scope') throw new ServiceError(`The Hardcover token is missing a permission: ${body.scope ?? body.error_description}`, 403);
     if (!res.ok) throw new ServiceError(`Hardcover answered ${res.status}${body.message || body.error ? `: ${body.message ?? body.error}` : ''}`, res.status);
     if (body.errors?.length) throw new ServiceError(`Hardcover: ${body.errors[0].message ?? body.errors[0]}`);

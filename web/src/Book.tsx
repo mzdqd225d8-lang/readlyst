@@ -1,9 +1,9 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { BookOpen, ExternalLink, EyeOff, Headphones, Heart, Link2, Plus, RefreshCw, ShieldAlert } from 'lucide-react';
+import { BookOpen, ExternalLink, EyeOff, Headphones, Heart, Link2, Plus, RefreshCw, ShieldAlert, Star } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { api, client, refreshBooks, type Book, type OrbitOnly, type Review, type Series, type ShelfCard, type Tag } from './api.ts';
-import { SeriesAsk } from './Tracker.tsx';
+import { FollowButton, SeriesAsk } from './Tracker.tsx';
 import { isOut } from '../../server/match.ts';
 import { compact, Cover, Dialog, Empty, Formats, isFuture, longDate, missingKinds, Problem, RequestBadge, Shelf, SHELVES, Spinner, Stars, Tile, TileSkeletons, useAsk } from './parts.tsx';
 
@@ -105,6 +105,30 @@ function Scores({ book }: { book: Book }) {
   );
 }
 
+/** The reader's own shelf and rating on Hardcover, both changeable from here. */
+function Mine({ book }: { book: Book }) {
+  const save = useMutation({
+    mutationFn: (wish: { shelf?: number; rating?: number | null }) => api<{ shelf: number; myRating: number | null }>(`/books/${book.id}/shelf`, 'POST', wish),
+    onSuccess: (now) => { client.setQueryData<Book>(['book', book.id], (b) => b && { ...b, ...now }); return refreshBooks(); },
+  });
+  const [over, setOver] = useState<number | null>(null);
+  const rating = save.isPending && save.variables.rating !== undefined ? save.variables.rating : book.myRating;
+  const lit = over ?? rating ?? 0;
+  return (
+    <div className="mine">
+      <label>Your shelf<select value={(save.isPending && save.variables.shelf) || book.shelf || ''} disabled={save.isPending} onChange={(e) => save.mutate({ shelf: Number(e.target.value) })}>
+        {!book.shelf && <option value="" disabled>Not on a shelf</option>}{Object.entries(SHELVES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+      <div className="rate" role="group" aria-label={`Your rating${rating ? `: ${rating} stars` : ''}`} onPointerLeave={() => setOver(null)}><span>Your rating</span>
+        <span className="rate-stars">{[1, 2, 3, 4, 5].map((n) => (
+          <span key={n} className="rate-star"><Star size={24} aria-hidden /><i style={{ width: `${Math.max(0, Math.min(1, lit - n + 1)) * 100}%` }}><Star size={24} aria-hidden /></i>
+            {[n - 0.5, n].map((v) => <button key={v} type="button" disabled={save.isPending} aria-pressed={rating === v} aria-label={`${v} stars`} onPointerEnter={(e) => { if (e.pointerType === 'mouse') setOver(v); }} onClick={() => { setOver(null); if (v !== rating) save.mutate({ rating: v }); }} />)}</span>))}</span>
+        {rating ? <><b>{rating}</b><button type="button" className="quiet" disabled={save.isPending} onClick={() => save.mutate({ rating: null })}>Clear</button></> : null}</div>
+      {!book.shelf && <small className="muted">Rating it also puts it on your Read shelf.</small>}
+      {save.isError && <div className="mine-problem"><Problem error={save.error} />{/token can only read/.test(save.error.message) && <Link className="button second" to="/settings/libraries">Open Settings</Link>}</div>}
+    </div>
+  );
+}
+
 export function BookPage() {
   const id = Number(useParams().id);
   const detail = useQuery({ queryKey: ['book', id], queryFn: () => api<Book>(`/books/${id}`) });
@@ -136,7 +160,7 @@ export function BookPage() {
             <button className="button reload" onClick={() => reload.mutate()} disabled={reload.isPending}><RefreshCw size={16} className={reload.isPending ? 'spin' : ''} aria-hidden />Refresh Details</button>
           </Ownership>
           {reload.isError && <Problem error={reload.error} />}
-          {book.shelf && <p className="muted">On your {SHELVES[book.shelf]} shelf{book.myRating ? `, you gave it ${book.myRating} stars` : ''}</p>}
+          <Mine key={book.id} book={book} />
           {book.description ? <Description text={book.description} /> : <p className="muted">Hardcover has no description for this book yet.</p>}
         </div>
         <aside className="book-side" aria-label="Genres, moods and content warnings">
@@ -190,7 +214,7 @@ export function SeriesPage() {
     <>
       <header className="series-head"><h1>{s.name}</h1><p className="by">{s.author}</p>
         <p className="facts"><span>{s.main.length || s.primaryCount} books{s.completed ? ', complete' : ''}</span><span>{have} in BookOrbit</span><a className="quiet" href={s.hardcoverUrl} target="_blank" rel="noreferrer">See it on Hardcover<ExternalLink size={14} aria-hidden /></a></p>
-        {wanted && <div className="row head-actions"><button className="button" onClick={() => setAsking(true)}><Plus size={17} aria-hidden />Request books</button></div>}
+        <div className="row head-actions">{wanted && <button className="button" onClick={() => setAsking(true)}><Plus size={17} aria-hidden />Request books</button>}<FollowButton series={s} /></div>
         {asking && <SeriesAsk series={{ name: s.name, out, coming }} onClose={() => setAsking(false)} />}
         {s.description && <Description text={s.description} />}</header>
       {s.main.length ? <div className="grid">{s.main.map((b) => <Tile key={b.id} book={b} note={label(b)} action />)}</div> : <Empty title="No numbered books listed" />}

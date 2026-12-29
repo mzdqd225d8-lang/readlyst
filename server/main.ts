@@ -4,9 +4,12 @@ import { buildApp } from './app.ts';
 import { config } from './config.ts';
 import { cachePrune, db } from './db.ts';
 import { refreshDiscoverIfDue } from './discover.ts';
+import { checkFollowed } from './following.ts';
 import { loadIndex } from './library.ts';
 import { sweepDirect } from './direct.ts';
+import { announce } from './notify.ts';
 import { keepPluginsAlive, loadPlugins, stopPlugins } from './plugins.ts';
+import { checkVersion } from './version.ts';
 import { tick } from './requests.ts';
 
 loadIndex();
@@ -23,7 +26,7 @@ const app = await buildApp();
 await app.listen({ port: config.port, host: config.host });
 console.log(`Readlyst is running on port ${config.port}`);
 
-const beat = () => tick().then(refreshDiscoverIfDue).then(keepPluginsAlive).catch((err) => console.error('tick:', err));
+const beat = () => tick().then(checkFollowed).then(announce).then(refreshDiscoverIfDue).then(keepPluginsAlive).then(() => checkVersion()).catch((err) => console.error('tick:', err));
 const timer = setInterval(beat, config.tickSeconds * 1000);
 setInterval(cachePrune, 864e5).unref();
 void beat();

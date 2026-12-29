@@ -144,9 +144,17 @@ function select(rows: Row[], args: Row): Row[] {
   return out.slice(args.offset ?? 0, (args.offset ?? 0) + Math.min(args.limit ?? 1000, 1000));
 }
 
+/** Changes to the demo reader's shelves, kept until this stops. */
+const change = (row: Row, object: Row) => { Object.assign(row, object); return { id: row.id, error: null, user_book: row }; };
+const insertBook = ({ object }: Row) => {
+  const row: Row = { id: 1e6 + userBooks.length, user_id: me.id, user: me, book: books.find((b) => b.id === object.book_id), rating: null, date_added: ahead(0), has_review: false, privacy_setting_id: 1, likes_count: 0 };
+  userBooks.push(row);
+  return change(row, object);
+};
 const schema = buildSchema(readFileSync(process.env.HARDCOVER_SCHEMA!, 'utf8'), { assumeValidSDL: true });
 const listArgs = (rows: Row[]) => (args: Row) => select(rows, args);
 const root: Row = {
+  insert_user_book: insertBook, update_user_book: ({ id, object }: Row) => change(userBooks.find((b) => b.id === id)!, object),
   me: () => [me], books: listArgs(books), user_books: listArgs(userBooks), vibes: listArgs(vibes), series: listArgs(series), book_series: listArgs(bookSeries),
   editions: () => [], books_by_pk: ({ id }: Row) => books.find((b) => b.id === id) ?? null, series_by_pk: ({ id }: Row) => series.find((s) => s.id === id) ?? null,
   books_trending: ({ limit, duration }: Row) => ({ ids: books.filter((b) => b.users_count > 40 && b.release_date < ahead(0)).toSorted((a, b) => (duration === 'all' ? b.users_count - a.users_count : b.id * 31 % 17 - a.id * 31 % 17)).slice(0, limit).map((b) => b.id), error: null }),
@@ -179,8 +187,10 @@ createServer(async (req, res) => {
   let body = '';
   for await (const chunk of req) body += chunk;
   res.setHeader('content-type', 'application/json');
-  if (req.headers.authorization !== 'Bearer demo-token') { res.statusCode = 401; res.end('{"error":"invalid_token"}'); return; }
+  const readOnly = req.headers.authorization === 'Bearer demo-read-token';
+  if (!readOnly && req.headers.authorization !== 'Bearer demo-token') { res.statusCode = 401; res.end('{"error":"invalid_token"}'); return; }
   const { query, variables } = JSON.parse(body);
+  if (readOnly && query.startsWith('mutation')) { res.statusCode = 403; res.end('{"error":"insufficient_scope","scope":"write:library"}'); return; }
   if (process.env.FAKE_LOG) console.log(/query (\w+)/.exec(query)?.[1]);
   const out = await graphql({ schema, source: query, variableValues: variables, rootValue: root, fieldResolver: (src, args, _ctx, info) => {
     const value = src?.[info.fieldName];
