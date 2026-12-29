@@ -1,7 +1,6 @@
 services:
   readlyst:
-    build: .
-    image: readlyst:latest
+    image: ghcr.io/mzdqd225d8-lang/readlyst:latest
     container_name: readlyst
     restart: unless-stopped
     ports:

@@ -1,4 +1,4 @@
-FROM node:24-alpine AS web
+FROM --platform=$BUILDPLATFORM node:24-alpine AS web
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -7,7 +7,8 @@ COPY server ./server
 COPY web ./web
 RUN npm run build
 
-FROM node:24-alpine AS modules
+# Plain JavaScript throughout, so one build serves every kind of processor.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS modules
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
