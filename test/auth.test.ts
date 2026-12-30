@@ -18,8 +18,10 @@ test('the first account needs the setup code, and the code stops mattering after
   assert.throws(() => createAccount('owner', 'password1', 'wrong'), (e: { statusCode?: number }) => e.statusCode === 403);
   assert.equal(hasAccount(), false);
 
-  // The real code creates the account.
-  createAccount('owner', 'password1', code!);
+  assert.throws(() => createAccount('owner', 'password1', 'wrong'), /new one each time it starts/);
+
+  // The real code creates the account, however it was copied or typed.
+  createAccount('owner', 'password1', ` ${code!.toLowerCase().replaceAll('-', ' ')}\n`);
   assert.equal(hasAccount(), true);
   assert.equal(checkLogin('owner', 'password1'), true);
 

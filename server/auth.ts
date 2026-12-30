@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { db } from './db.ts';
 import { getRaw, setRaw } from './settings.ts';
 
@@ -19,14 +19,18 @@ export const hasAccount = (): boolean => Boolean(getRaw<Account>('account'));
 let code: string | null = null;
 export function setupCode(): string | null {
   if (hasAccount()) return (code = null);
-  return (code ??= randomBytes(9).toString('base64url'));
+  return (code ??= Array.from({ length: 4 }, () => Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join('')).join('-'));
 }
+/** No letters or numbers that look alike, because people type this by hand. */
+const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+/** Spaces, dashes and capitals don't matter. */
+const bare = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 export function createAccount(username: string, password: string, givenCode?: string): void {
   if (hasAccount()) throw Object.assign(new Error('Readlyst is already set up'), { statusCode: 409 });
   const expected = setupCode();
-  if (expected && givenCode !== expected) {
-    throw Object.assign(new Error('Enter the setup code shown in the container log'), { statusCode: 403 });
+  if (expected && bare(givenCode ?? '') !== bare(expected)) {
+    throw Object.assign(new Error(givenCode?.trim() ? 'That isn’t the current setup code. Readlyst makes a new one each time it starts, so use the last one in its log.' : 'Enter the setup code shown in the container log'), { statusCode: 403 });
   }
   if (!username.trim()) throw Object.assign(new Error('Choose a username'), { statusCode: 400 });
   if (password.length < 8) throw Object.assign(new Error('Use at least 8 characters for the password'), { statusCode: 400 });
