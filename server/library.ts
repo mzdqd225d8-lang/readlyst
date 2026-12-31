@@ -196,6 +196,9 @@ export function noteShelf(card: Card, shelf: number, myRating: number | null, ad
 export interface SyncReport { at: number | null; running: boolean; bookorbit: string | null; hardcover: string | null }
 let running: Promise<void> | null = null;
 let partial: Promise<void> | null = null;
+let readAt = 0;
+/** When BookOrbit's books were last read without a problem. */
+export const orbitReadAt = (): number => readAt;
 
 export function syncReport(): SyncReport {
   const last = getRaw<Omit<SyncReport, 'running'>>('lastSync');
@@ -250,6 +253,7 @@ export function claimImport(card: Card, kind: Kind): boolean {
 
 async function syncOrbit(): Promise<void> {
   const books = await allOrbitBooks();
+  readAt = Date.now();
   tx(() => {
     const known = new Map((db.prepare('SELECT id, data, hardcover_id, match_tried_at FROM bookorbit_books').all() as Row[]).map((r) => [r.id, r]));
     db.exec('DELETE FROM bookorbit_books');

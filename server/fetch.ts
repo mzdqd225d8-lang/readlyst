@@ -68,13 +68,16 @@ async function once(url: string, init: RequestInit, service: string, timeoutMs: 
       dispatcher: agent,
       redirect: 'manual',
       signal: AbortSignal.timeout(timeoutMs),
-      headers: { 'User-Agent': 'Readlyst/0.12', ...(init.headers as Record<string, string>) },
+      headers: { 'User-Agent': 'Readlyst/0.13', ...(init.headers as Record<string, string>) },
   })) as unknown as Response;
   if (res.status >= 300 && res.status < 400) {
     const to = res.headers.get('location') ?? 'another address';
     void res.body?.cancel();
     throw new ServiceError(`${service} redirected to ${to}. Enter that address instead.`, res.status);
   }
+  // An answer that breaks off halfway fails in the same words as one that never came.
+  const text = res.text.bind(res);
+  res.text = () => text().catch((err: Error) => { throw new ServiceError(err.name === 'TimeoutError' ? `${service} did not answer in time` : `${service} broke off its answer`); });
   return res;
 }
 

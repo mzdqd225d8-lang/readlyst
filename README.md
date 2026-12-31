@@ -56,6 +56,10 @@ Each Hardcover shelf is a row, and **See all** opens it as a list. To find books
 
 **Follow** a series to have its new books requested for you, in the formats you choose, on the day they come out. Books that are already out when you press it aren't requested.
 
+## Lists
+
+**Lists** shows your own Hardcover lists and the ones you follow. Open one to see its books in order, with what you have in BookOrbit and a button to request the rest. It needs a Hardcover token that may read lists. If yours is from before version 0.13, the page links to Hardcover's form with the right permissions ticked.
+
 ## Requesting several books
 
 **Request several** in the Library opens a shelf as a list to tick. With **Show** on **Ebook but no audiobook**, it lists only what's missing. Up to 400 books and formats go in one request.
@@ -82,6 +86,18 @@ Readlyst uses the Hardcover ID stored in BookOrbit, then title and author, then 
 - Each plugin runs in its own process, without access to your files, environment, keys or database. It is not a complete sandbox: a dishonest plugin could still open its own network connections, so install only code you trust.
 - Not carried over from BookOrbit: account details, cover previews, automatic updates, and more than one address per plugin.
 
+## Freeleech and VIP
+
+Releases from private trackers say **Freeleech**, **Half freeleech**, **Not freeleech** or **VIP**. To be asked before anything that counts against your ratio is downloaded, turn on **Ask me first when it isn't freeleech** in **Settings > Requests**.
+
+Some indexers in Prowlarr have a search setting of their own, such as MyAnonaMouse's **Search Type**. When that only allows freeleech or VIP, Prowlarr never passes the other results on. Readlyst can't show those, but says so on a request that finds nothing.
+
+## MP3 to M4B
+
+**Requests > M4B maker** joins the MP3s of an audiobook in your downloads folder into one M4B with chapters, then puts it in the Book Dock. Check the chapter titles and their order first, and pick the book on Hardcover to add its cover, series and description. The MP3s stay as they are.
+
+To do this for every audiobook that arrives as MP3s, turn on **Turn MP3 audiobooks into one M4B** in **Settings > Requests**. If it can't be made, the MP3s are handed over instead. It works on the downloads folder, not on books already in BookOrbit.
+
 ## Manual search
 
 If the automatic search finds nothing or only the wrong books, open the request and choose **Manual search**. Change the title or author, and Readlyst asks Prowlarr and your plugins with exactly those words. Every result in the right format is listed, including ones with a different title, and nothing downloads until you pick one.
@@ -91,6 +107,7 @@ If the automatic search finds nothing or only the wrong books, open the request 
 For a book your sources don't have, press **Add to Library** (or **Add the ebook** / **Add the audiobook**) and switch to **Magnet link**. The same option is on a request's own page and beside each book in a series' request list. Readlyst sends it to qBittorrent, follows it, and puts the finished book in the Book Dock like any other request.
 
 - With **Both** picked there is a box for each format, and one you leave empty is searched for as usual. If one torrent has both, paste its link in both boxes.
+- For a torrent with many books in it, Readlyst waits for its list of files, then has qBittorrent download only the book you asked for. If it isn't certain which that is, nothing is downloaded until you pick it under **Needs you**. A torrent that was already in qBittorrent keeps everything it was downloading.
 - For a torrent with a whole series in it, open **Request books** on the series and press **One magnet for the series**. Every ticked book that's out is taken from that torrent, and a book's own link still wins if you give it one.
 - Readlyst tells the books apart by the titles and series numbers in the file and folder names. If it isn't certain about one, that request waits under **Needs you** and lists what's in the torrent, so you can pick. The others carry on.
 - Files are only ever copied out of a shared torrent while another request still needs it, even if finished downloads are set to move.
@@ -108,6 +125,8 @@ The Requests page lists each book once, with the state of its ebook and audioboo
 4. You import it in BookOrbit. Readlyst notices within about half a minute and marks the request completed, with a link to the book.
 
 Torrents are copied so they keep seeding, and Usenet downloads are moved. You can change that in Settings. If nothing is found, Readlyst looks again twice a day, or daily for a book that isn't out yet.
+
+If a book leaves the Book Dock and never reaches BookOrbit, because its file was deleted for example, the request moves to **Needs you**. You can search for it again, copy the download again, or mark it as imported. **Clear completed** empties the completed list and touches no files.
 
 Press **Remind me** on a book that isn't found yet to change how often it is looked for, or to be reminded to look elsewhere. On the day you pick, the book moves to **Needs you** if it's still missing. Reminders show in Readlyst only.
 

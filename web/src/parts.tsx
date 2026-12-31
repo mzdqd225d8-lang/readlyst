@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, BookOpen, Check, Clock3, Download, Headphones, Images, LoaderCircle, Magnet, Plus, Star, TriangleAlert, X } from 'lucide-react';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { tint } from './motion.ts';
 import { Link } from 'react-router';
 import { api, refreshBooks, type Ask, type Asked, type Kind, type RequestStatus, type ShelfCard, type State } from './api.ts';
 
@@ -9,7 +10,7 @@ const AUDIO = ['m4b', 'mp3', 'm4a', 'opus', 'ogg', 'flac'];
 const COMIC = ['cbz', 'cbr', 'cb7', 'cbt'];
 export const STATUS: Record<RequestStatus, string> = {
   searching: 'Searching', choose: 'Pick a release', not_found: 'Not found yet', downloading: 'Downloading', pick_files: 'Pick the files',
-  importing: 'Copying', docked: 'Ready to import', done: 'Completed', failed: 'Stopped',
+  importing: 'Copying', docked: 'Ready to import', missing: 'Not in BookOrbit', done: 'Completed', failed: 'Stopped',
 };
 
 export const bookLink = (book: ShelfCard) => (book.id ? `/book/${book.id}` : `/bookorbit/${book.owned?.id}`);
@@ -26,6 +27,33 @@ export function Cover({ book, eager }: { book: Pick<ShelfCard, 'cover' | 'title'
   }
   return <div className="cover cover-blank" aria-hidden><b>{book.title}</b><span>{book.authors[0]}</span></div>;
 }
+
+const glimpses = new Map<number, ShelfCard>();
+/** A book's page shows what its cover already told, instead of nothing, until the rest is there. */
+export const glimpseOf = (id: number) => glimpses.get(id);
+
+/** For links to a book's page: the cover that was pressed becomes the one on that page. */
+export const opening = (book: ShelfCard) => ({
+  onClick: (e: { currentTarget: HTMLElement }) => {
+    if (book.id) glimpses.set(book.id, book);
+    document.querySelectorAll<HTMLElement>('.book-cover .cover').forEach((c) => { c.style.viewTransitionName = 'none'; });
+    const cover = e.currentTarget.closest('.tile, .hero, .list-row, .strip a')?.querySelector<HTMLElement>('.cover');
+    if (cover) { cover.style.viewTransitionName = 'cover'; setTimeout(() => { cover.style.viewTransitionName = ''; }, 900); }
+  },
+});
+
+/** Leans a cover towards the pointer, with light moving over it, and lets its colour into the page. */
+export const lean = (color: string | null) => ({
+  onPointerEnter: (e: PointerEvent<HTMLElement>) => { if (e.pointerType === 'mouse') tint(color); },
+  onPointerMove: (e: PointerEvent<HTMLElement>) => {
+    if (e.pointerType !== 'mouse') return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const [x, y] = [(e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height];
+    const s = e.currentTarget.style;
+    s.setProperty('--x', x.toFixed(3)); s.setProperty('--y', Math.min(1, y).toFixed(3));
+  },
+  onPointerLeave: (e: PointerEvent<HTMLElement>) => { e.currentTarget.style.removeProperty('--x'); e.currentTarget.style.removeProperty('--y'); },
+});
 
 export function Formats({ formats }: { formats: string[] }) {
   return (
@@ -49,7 +77,7 @@ export function Stars({ value }: { value: number }) {
 }
 
 export function RequestBadge({ request }: { request: ShelfCard['requests'][number] }) {
-  const Icon = request.status === 'failed' ? TriangleAlert : request.status === 'docked' ? Check : request.status === 'not_found' ? Clock3 : Download;
+  const Icon = ['failed', 'missing'].includes(request.status) ? TriangleAlert : request.status === 'docked' ? Check : request.status === 'not_found' ? Clock3 : Download;
   return <Link to={`/requests/${request.id}`} className={`badge ${request.status}`}><Icon size={13} aria-hidden />{STATUS[request.status]}</Link>;
 }
 
@@ -61,8 +89,8 @@ export function Tile({ book, note, action, eager, want }: { book: ShelfCard; not
   const asked = want && book.requests.find((r) => r.kind === want);
   return (
     <article className="tile">
-      <Link to={bookLink(book)} className="tile-link">
-        <div className="tile-cover"><Cover book={book} eager={eager} /></div>
+      <Link to={bookLink(book)} className="tile-link" {...opening(book)}>
+        <div className="tile-cover" style={{ '--tone': book.color ?? undefined } as CSSProperties} {...lean(book.color)}><Cover book={book} eager={eager} /></div>
         <h3>{book.title}</h3>
         <p>{book.authors.slice(0, 2).join(', ') || 'Unknown author'}</p>
       </Link>

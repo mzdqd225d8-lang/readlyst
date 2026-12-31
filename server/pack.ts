@@ -1,5 +1,5 @@
 import { basename, dirname, extname, relative, sep } from 'node:path';
-import { AUDIO_FORMATS, EBOOK_FORMATS, NOISE, normalize, tokens } from './match.ts';
+import { AUDIO_FORMATS, compareRelease, EBOOK_FORMATS, NOISE, normalize, tokens } from './match.ts';
 import type { Card, Kind } from './types.ts';
 
 export type PackBook = Pick<Card, 'id' | 'title' | 'subtitle' | 'authors' | 'series'>;
@@ -183,4 +183,48 @@ export function pickFromPack(root: string, paths: string[], target: PackBook, ki
   while (!chosen.every((p) => p.startsWith(base + sep))) base = dirname(base);
   const extras = kind === 'audiobook' && byFolder.length ? paths.filter((p) => EXTRAS.test(basename(p)) && p.startsWith(base + sep) && folder(dirname(p))?.book === target) : [];
   return { files: chosen, extras, base };
+}
+
+const ARCHIVE = /\.(rar|zip|7z|r\d\d)$/i;
+
+/** Whether these files are more than one book: ebooks with different names, or audiobooks in different places. */
+export function holdsSeveral(books: string[], kind: Kind): boolean {
+  if (kind === 'ebook') return new Set(books.map((p) => normalize(basename(p, extname(p))))).size > 1;
+  const single = (p: string) => formatOf(p) === 'm4b' && books.some((o) => o !== p && formatOf(o) === 'm4b' && dirname(o) === dirname(p));
+  return new Set(books.map((p) => (single(p) ? p : DISC.test(basename(dirname(p))) ? dirname(dirname(p)) : dirname(p)))).size > 1;
+}
+
+/**
+ * Which files of a torrent to download for one book, going by their names alone, or null for all of them. Unlike
+ * after a download, nobody said that the torrent holds a series, so one that looks like a single book is taken whole.
+ */
+export function pickBefore(names: string[], book: Card, kind: Kind, series: PackBook[], pack: boolean): string[] | null {
+  const formats = kind === 'ebook' ? EBOOK_FORMATS : AUDIO_FORMATS;
+  const books = names.filter((n) => formats.includes(formatOf(n)) && !/\bsample\b/i.test(basename(n)));
+  if (!books.length) {
+    if (names.some((n) => ARCHIVE.test(n))) return null;
+    throw new Error(`There is no ${kind} in this torrent`);
+  }
+  if (!pack && !holdsSeveral(books, kind)) return null;
+  const tops = new Set(names.map((n) => n.split('/')[0]!));
+  const top = names.length === 1 ? names[0]! : tops.size === 1 && names.every((n) => n.includes('/')) ? [...tops][0]! : '';
+  if (!pack && kind === 'audiobook' && top) { const { match, notes } = compareRelease(top, book, kind); if (match !== 'none' && notes.every((x) => x === 'Author not named')) return null; }
+  const at = (n: string) => `/torrent/${n}`;
+  // In a whole library, books by the same author come first: another one's may share the title.
+  const surnames = book.authors.flatMap((a) => tokens(a).filter((w) => w.length > 1).slice(-1));
+  const byAuthor = (n: string) => surnames.some((w) => tokens(n).includes(w));
+  const near = !pack && books.some(byAuthor) ? names.filter(byAuthor) : names;
+  /** Says no more than the title, so it isn't by somebody else. */
+  const plain = (n: string) => compareRelease(basename(kind === 'ebook' || formatOf(n) === 'm4b' ? n : dirname(n)), { ...book, authors: [] }, kind).notes.every((x) => x === 'Author not named');
+  try {
+    const { files, extras } = pickFromPack(top ? at(top) : '/torrent', near.map(at), book, kind, series);
+    if (!pack && !files.every((p) => byAuthor(p) || plain(p))) throw new Unsure('By another author');
+    return [...files, ...extras].map((p) => p.slice('/torrent/'.length));
+  } catch (err) {
+    if (!(err instanceof Unsure)) throw err;
+    // The one file or folder that names both the book and its author, without saying anything else.
+    const sure = near.filter((n) => books.includes(n)).filter((n) => [kind === 'ebook' ? n : dirname(n)].some((p) => [basename(p), `${basename(dirname(p))} - ${basename(p)}`].some((name) => compareRelease(name, book, kind).match === 'exact')));
+    if (sure.length && !holdsSeveral(sure, kind)) return sure;
+    throw new Unsure(`This torrent has ${books.length.toLocaleString('en')} ${kind} files, and Readlyst isn’t certain which are this book. Pick the right one and only that is downloaded.`);
+  }
 }

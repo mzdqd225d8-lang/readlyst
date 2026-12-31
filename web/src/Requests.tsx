@@ -1,11 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Bell, BookOpen, ChevronRight, ExternalLink, FileCheck2, Headphones, Magnet, RotateCcw, Search, TextSearch, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowLeft, AudioLines, Bell, BookOpen, Check, ChevronRight, CopyPlus, ExternalLink, FileCheck2, Headphones, Magnet, RotateCcw, Search, TextSearch, Trash2 } from 'lucide-react';
+import { useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, refreshBooks, type Entry, type Release, type RequestFull, type RequestItem, type RequestStatus } from './api.ts';
 import { bookLink, Cover, Dialog, Empty, MagnetField, Problem, size, Spinner, STATUS } from './parts.tsx';
 
-const NEEDS: RequestStatus[] = ['choose', 'pick_files', 'failed'];
+const NEEDS: RequestStatus[] = ['choose', 'pick_files', 'failed', 'missing'];
 /** A book that isn't found yet counts as needing the reader from the day they asked to be reminded. */
 export const needsReader = (r: RequestItem) => r.nudge || NEEDS.includes(r.status);
 
@@ -33,7 +33,7 @@ function byBook(items: RequestItem[]) {
 const KindIcon = ({ kind }: { kind: string }) => (kind === 'ebook' ? <BookOpen size={14} aria-hidden /> : <Headphones size={14} aria-hidden />);
 
 function Progress({ r }: { r: Pick<RequestItem, 'status' | 'progress'> }) {
-  if (r.status !== 'downloading' || r.progress == null) return null;
+  if (!(r.status === 'downloading' || (r.status === 'importing' && r.progress !== 1)) || r.progress == null) return null;
   const pct = Math.round(r.progress * 100);
   return <div className="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Download"><i style={{ width: `${pct}%` }} /><span>{pct}%</span></div>;
 }
@@ -60,6 +60,15 @@ function Waiting({ r }: { r: Pick<RequestItem, 'id' | 'checkDays' | 'remindAt' |
   );
 }
 
+/** Pressed twice, so a whole list isn't cleared by accident. Nothing but the list changes. */
+function ClearCompleted({ count }: { count: number }) {
+  const [sure, setSure] = useState(false);
+  const clear = useMutation({ mutationFn: () => api('/requests/clear', 'POST', {}), onSettled: refreshBooks });
+  if (clear.isError) return <Problem error={clear.error} />;
+  return sure ? <span className="row-links"><button className="quiet danger" autoFocus disabled={clear.isPending} onClick={() => clear.mutate()}>Clear {count} {count === 1 ? 'book' : 'books'} from this list</button><button className="quiet" onClick={() => setSure(false)}>Keep</button></span>
+    : <button className="quiet" onClick={() => setSure(true)}><Trash2 size={15} aria-hidden />Clear completed</button>;
+}
+
 export function RequestsPage() {
   const [waiting, setWaiting] = useState<number | null>(null);
   const list = useQuery({ queryKey: ['requests'], queryFn: () => api<{ items: RequestItem[] }>('/requests'), refetchInterval: 5000 });
@@ -69,13 +78,13 @@ export function RequestsPage() {
   const later = list.data.items.find((r) => r.id === waiting && r.status === 'not_found');
   return (
     <>
-      <header className="page-head"><h1>Requests</h1></header>
+      <header className="page-head"><h1>Requests</h1><Link className="quiet" to="/m4b"><AudioLines size={16} aria-hidden />M4B maker</Link></header>
       {!books.length && <Empty title="No requests yet"><p>Use Add to Library on any book and Readlyst goes looking for it.</p><Link className="button" to="/library?source=hardcover&missing=1">See what’s missing from BookOrbit</Link></Empty>}
       {STAGES.map(([title], stage) => {
         const group = books.filter((b) => b.stage === stage);
-        return group.length > 0 && <section key={title}><header className="section-head"><h2>{title}</h2></header>
+        return group.length > 0 && <section key={title}><header className="section-head"><h2>{title}</h2>{stage === 3 && <ClearCompleted count={group.length} />}</header>
           <ul className="request-list">{group.map(({ book, requests }) => (
-            <li key={requests[0]!.hardcoverId}>
+            <li key={requests[0]!.hardcoverId} style={{ '--tone': book.color ?? undefined } as CSSProperties}>
               <Link className="request-cover" to={`/requests/${first(requests, stage).id}`} tabIndex={-1} aria-hidden><Cover book={book} /></Link>
               <div className="request-book"><div><h3><Link to={`/requests/${first(requests, stage).id}`}>{book.title}</Link></h3><p>{book.authors.join(', ')}</p></div>
                 {requests.some((r) => r.status === 'done') && book.owned?.url && <a className="button second" href={book.owned.url} target="_blank" rel="noreferrer" aria-label={`View ${book.title} in BookOrbit`}>View in BookOrbit<ExternalLink size={15} aria-hidden /></a>}</div>
@@ -92,10 +101,15 @@ export function RequestsPage() {
   );
 }
 
+/** What it costs, for trackers that count ratio. */
+function Terms({ release: { terms, vip } }: { release: Pick<Release, 'terms' | 'vip'> }) {
+  return <>{vip && <span className="term vip" title="Your account on this tracker may need VIP to download it">VIP</span>}{terms && <span className={`term ${terms}`}>{terms === 'free' ? 'Freeleech' : terms === 'half' ? 'Half freeleech' : 'Not freeleech'}</span>}</>;
+}
+
 function ReleaseRow({ release, best, busy, onPick }: { release: Release; best: boolean; busy: boolean; onPick: () => void }) {
   return (
     <li><div><h3>{release.title}</h3>
-      <p className="facts">{release.format && <b>{release.format.toUpperCase()}</b>}{release.size > 0 && <span>{size(release.size)}</span>}{release.author && <span>by {release.author}</span>}<span>{release.indexer}</span>
+      <p className="facts">{release.format && <b>{release.format.toUpperCase()}</b>}<Terms release={release} />{release.size > 0 && <span>{size(release.size)}</span>}{release.author && <span>by {release.author}</span>}<span>{release.indexer}</span>
         <span>{release.protocol === 'usenet' ? 'Usenet' : release.protocol === 'direct' ? 'Direct download' : release.seeders == null ? 'Torrent' : `${release.seeders} seeders`}</span>{release.ageDays != null && <span>{release.ageDays} days old</span>}
         {release.infoUrl && <a href={release.infoUrl} target="_blank" rel="noreferrer">Details<ExternalLink size={12} aria-hidden /></a>}</p>
       {release.notes.length > 0 && <p className="release-notes">{release.notes.join('. ')}</p>}</div>
@@ -104,15 +118,19 @@ function ReleaseRow({ release, best, busy, onPick }: { release: Release; best: b
 }
 
 function FilePicker({ id, pack, onDone }: { id: number; pack: boolean; onDone: () => void }) {
+  const [text, setText] = useState('');
   const files = useQuery({ queryKey: ['files', id], queryFn: () => api<{ items: Entry[] }>(`/requests/${id}/files`) });
   const pick = useMutation({ mutationFn: (path: string) => api(`/requests/${id}/files`, 'POST', { path }), onSettled: onDone });
   if (files.isError) return <Problem error={files.error} />;
-  if (!files.data) return <Spinner label="Looking in your downloads folder" />;
+  if (!files.data) return <Spinner label={pack ? 'Looking in the torrent' : 'Looking in your downloads folder'} />;
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const fits = files.data.items.filter((f) => words.every((w) => f.path.toLowerCase().includes(w)));
   return (
     <>{pick.isError && <Problem error={pick.error} />}
-      {files.data.items.length ? <ul className="release-list">{files.data.items.map((f) => (
-        <li key={f.path}><div><h3>{pack ? f.name : f.path}</h3><p className="facts"><span>{f.bookFiles} {f.bookFiles === 1 ? 'file' : 'files'}</span><span>{size(f.size)}</span><span>{new Date(f.changedAt).toLocaleString()}</span></p></div>
-          <button className="button second" disabled={pick.isPending} onClick={() => pick.mutate(f.path)}>Use this</button></li>))}</ul> : <p className="muted">There are no ebooks or audiobooks in the downloads folder.</p>}</>
+      {files.data.items.length > 12 && <div className="search pick-search"><Search size={17} aria-hidden /><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search these files" aria-label="Search these files" /></div>}
+      {fits.length ? <ul className="release-list">{fits.slice(0, 100).map((f) => (
+        <li key={f.path}><div><h3>{pack ? f.name : f.path}</h3><p className="facts"><span>{f.bookFiles} {f.bookFiles === 1 ? 'file' : 'files'}</span><span>{size(f.size)}</span>{f.changedAt > 0 && <span>{new Date(f.changedAt).toLocaleString()}</span>}</p></div>
+          <button className="button second" disabled={pick.isPending} onClick={() => pick.mutate(f.path)}>Use this</button></li>))}{fits.length > 100 && <li className="muted">Showing 100 of {fits.length.toLocaleString()}. Search to narrow it down.</li>}</ul> : words.length ? <p className="muted">No file has that in its name.</p> : <p className="muted">There are no ebooks or audiobooks in the downloads folder.</p>}</>
   );
 }
 
@@ -139,29 +157,32 @@ function OneRequest({ id }: { id: number }) {
   if (query.isError) return <Problem error={query.error} />;
   if (!query.data) return <Spinner label="Opening the request" />;
   const r = query.data;
-  const over = ['docked', 'done'].includes(r.status);
-  const started = Boolean(r.grabbedAt) && !over;
+  const over = r.status === 'done';
+  const handed = ['docked', 'missing'].includes(r.status);
+  const started = Boolean(r.grabbedAt) && !over && !handed;
   return (
     <>
       <Link to="/requests" className="quiet back"><ArrowLeft size={16} aria-hidden />All requests</Link>
       <div className="request-head"><Link to={bookLink(r.book)}><Cover book={r.book} eager /></Link>
         <div><StatusBadge r={r} /><h1>{r.book.title}</h1><p className="by">{r.book.authors.join(', ')}</p>
-          {formats.length > 1 ? <nav className="tabs format-tabs" aria-label="Formats">{formats.map((x) => <Link key={x.id} to={`/requests/${x.id}`} replace aria-current={x.id === id ? 'page' : undefined}><KindIcon kind={x.kind} />{kindName(x.kind)}<small>{STATUS[x.id === id ? r.status : x.status]}</small></Link>)}</nav>
+          {formats.length > 1 ? <nav className="tabs format-tabs" aria-label="Formats">{formats.map((x) => <Link key={x.id} to={`/requests/${x.id}`} replace data-instant aria-current={x.id === id ? 'page' : undefined}><KindIcon kind={x.kind} />{kindName(x.kind)}<small>{STATUS[x.id === id ? r.status : x.status]}</small></Link>)}</nav>
             : <p className="muted kind-line"><KindIcon kind={r.kind} />{kindName(r.kind)}</p>}
           {r.nudge && <p>{NUDGE}</p>}
           {r.detail && <p>{r.detail}</p>}<Progress r={r} />
-          {r.release && <p className="muted release-name">{r.release.title}</p>}
-          {r.dockName && r.status !== 'done' && <p className="muted release-name">Saved in the Book Dock as {r.dockName}</p>}
+          {r.release && <p className="muted release-name">{r.release.title} <Terms release={r.release} /></p>}
+          {r.dockName && r.status === 'docked' && <p className="muted release-name">Saved in the Book Dock as {r.dockName}</p>}
           {act.isError && <Problem error={act.error} />}
           <div className="row">
             {r.status === 'done' && r.book.owned?.url && <a className="button" href={r.book.owned.url} target="_blank" rel="noreferrer">View in BookOrbit<ExternalLink size={16} aria-hidden /></a>}
             {r.status === 'docked' && r.dockUrl && <a className="button" href={r.dockUrl} target="_blank" rel="noreferrer">Import it in BookOrbit<ExternalLink size={16} aria-hidden /></a>}
+            {r.status === 'missing' && r.release && <button className="button second" disabled={act.isPending} onClick={() => act.mutate({ path: 'retry' })}><CopyPlus size={16} aria-hidden />Copy the download again</button>}
             {['failed', 'not_found'].includes(r.status) && <button className="button" disabled={act.isPending} onClick={() => act.mutate({ path: 'retry' })}><RotateCcw size={16} aria-hidden />Try again</button>}
-            {!over && !['importing', 'not_found'].includes(r.status) && <button className="button second" disabled={act.isPending || r.status === 'searching'} onClick={() => act.mutate({ path: 'search' })}><Search size={16} aria-hidden />{act.isPending && act.variables.path === 'search' ? 'Searching…' : 'Search again'}</button>}
+            {!over && !['importing', 'not_found'].includes(r.status) && <button className={`button ${r.status === 'missing' ? '' : 'second'}`} disabled={act.isPending || r.status === 'searching'} onClick={() => act.mutate({ path: 'search' })}><Search size={16} aria-hidden />{act.isPending && act.variables.path === 'search' ? 'Searching…' : 'Search again'}</button>}
             {!over && r.status !== 'importing' && <button className="button second" onClick={() => { setWords(words ? null : { title: r.book.title, author: r.book.authors[0] ?? '' }); setLink(null); find.reset(); }} aria-expanded={words !== null}><TextSearch size={16} aria-hidden />Manual search</button>}
             {!over && r.status !== 'importing' && <button className="button second" onClick={() => { setWords(null); setLink(link === null ? '' : null); useLink.reset(); }} aria-expanded={link !== null}><Magnet size={16} aria-hidden />Use a magnet link</button>}
             {started && <button className="button second" onClick={() => setFiles(!files)} aria-expanded={files}><FileCheck2 size={16} aria-hidden />Pick the files myself</button>}
-            <button className="quiet" disabled={drop.isPending} onClick={() => drop.mutate()}><Trash2 size={15} aria-hidden />{over ? 'Clear from list' : 'Cancel request'}</button>
+            {handed && <button className="quiet" disabled={act.isPending} onClick={() => act.mutate({ path: 'imported' })}><Check size={15} aria-hidden />Mark as imported</button>}
+            <button className="quiet" disabled={drop.isPending} onClick={() => drop.mutate()}><Trash2 size={15} aria-hidden />{over || handed ? 'Clear from list' : 'Cancel request'}</button>
           </div>
           {words && !over && <form className="magnet-form" onSubmit={(e) => { e.preventDefault(); find.mutate(); }}>
             <div className="pair"><label className="field">Title<input value={words.title} onChange={(e) => setWords({ ...words, title: e.target.value })} required maxLength={200} spellCheck={false} /></label>
@@ -175,8 +196,8 @@ function OneRequest({ id }: { id: number }) {
           {r.status === 'not_found' && <Waiting r={r} />}
           {started && r.release?.protocol !== 'direct' && <p className="muted small">Cancelling here leaves the download in your download client.</p>}
         </div></div>
-      {(files || r.status === 'pick_files') && !over && <section><header className="section-head"><h2>{r.inPack ? 'In the series torrent' : 'Your downloads folder'}</h2></header><FilePicker id={id} pack={r.inPack} onDone={refresh} /></section>}
-      {!over && r.releases.length > 0 && <section><header className="section-head"><h2>{r.releases.length} {r.releases.length === 1 ? 'release' : 'releases'} found</h2></header>
+      {(files || r.status === 'pick_files') && !over && <section><header className="section-head"><h2>{r.inPack ? 'In the torrent' : 'Your downloads folder'}</h2></header><FilePicker id={id} pack={r.inPack} onDone={refresh} /></section>}
+      {!over && !handed && r.releases.length > 0 && <section><header className="section-head"><h2>{r.releases.length} {r.releases.length === 1 ? 'release' : 'releases'} found</h2></header>
         <ul className="release-list">{r.releases.map((x, i) => <ReleaseRow key={`${x.indexerId}${x.guid}`} release={x} best={i === 0 && r.status === 'choose'} busy={act.isPending} onPick={() => act.mutate({ path: 'choose', body: { guid: x.guid, indexerId: x.indexerId } })} />)}</ul></section>}
     </>
   );

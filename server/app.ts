@@ -15,6 +15,8 @@ import { whoAmI, withFreshAnswers } from './hardcover.ts';
 import { folderProblem } from './importer.ts';
 import { browse, chooseMatch, syncLibraries, syncReport, type LibraryQuery } from './library.ts';
 import { setFollow } from './following.ts';
+import { listDetail, readerLists } from './lists.ts';
+import * as m4b from './m4b.ts';
 import { notifyProblem, testDiscord, testNtfy, testTelegram } from './notify.ts';
 import { readShelving, shelve } from './shelve.ts';
 import * as plugins from './plugins.ts';
@@ -62,11 +64,14 @@ export async function buildApp(): Promise<FastifyInstance> {
     if (!PUBLIC.has(route) && !validSession(readCookie(req.headers.cookie))) return reply.code(401).send({ error: 'Sign in first' });
   });
 
-  app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
+  app.setErrorHandler((err: Error & { statusCode?: number }, req, reply) => {
     const code = err.statusCode ?? (err instanceof ServiceError ? 502 : 500);
     if (code === 500) console.error(err);
-    void reply.code(code).send({ error: code === 500 ? 'Something went wrong in Readlyst. The container log has the details.' : err.message });
+    void reply.code(code).send({ error: code === 500 ? unexpected(err, req.headers.cookie) : err.message });
   });
+
+  /** Says what happened to whoever is signed in, and nothing to anyone else. */
+  const unexpected = (err: Error, cookies: string | undefined) => (validSession(readCookie(cookies)) ? `Something went wrong in Readlyst: ${err.message}` : 'Something went wrong in Readlyst. The container log has the details.');
 
   // ---- signing in ----
   const secure = (req: { protocol: string }) => req.protocol === 'https';
@@ -163,6 +168,11 @@ export async function buildApp(): Promise<FastifyInstance> {
     if (!kinds || kinds.some((k) => k !== 'ebook' && k !== 'audiobook')) throw Object.assign(new Error('Choose ebook, audiobook or both'), { statusCode: 400 });
     return setFollow(num(req.params.id), kinds as Kind[]);
   });
+  app.get('/api/lists', async (req) => ((req.query as { fresh?: string }).fresh ? withFreshAnswers(readerLists) : readerLists()));
+  app.get<Id>('/api/lists/:id', async (req) => {
+    const id = num(req.params.id);
+    return (req.query as { fresh?: string }).fresh ? withFreshAnswers(() => listDetail(id)) : listDetail(id);
+  });
   app.get<Id>('/api/series/:id', async (req) => seriesDetail(num(req.params.id)));
   app.get('/api/series-tracker', async (req) => {
     if ((req.query as { fresh?: string }).fresh) cacheExpire('series:');
@@ -208,9 +218,18 @@ export async function buildApp(): Promise<FastifyInstance> {
     return requests.searchAgain(num(req.params.id), words.title ? words : undefined);
   });
   app.post<Id & { Body: { checkDays?: unknown; remindDays?: unknown } | null }>('/api/requests/:id/waiting', async (req) => requests.setWaiting(num(req.params.id), req.body ?? {}));
+  app.post('/api/requests/clear', async () => ({ cleared: requests.clearCompleted() }));
+  app.post<Id>('/api/requests/:id/imported', async (req) => requests.markImported(num(req.params.id)));
   app.post<Id>('/api/requests/:id/retry', async (req) => requests.retry(num(req.params.id)));
   app.post<Id & { Body: { path?: string } }>('/api/requests/:id/files', async (req) => requests.pickFiles(num(req.params.id), String(req.body?.path ?? '')));
   app.delete<Id>('/api/requests/:id', async (req) => { requests.deleteRequest(num(req.params.id)); return { ok: true }; });
+
+  // ---- making M4Bs ----
+  app.get('/api/m4b', async () => ({ ready: await m4b.canMake(), jobs: m4b.listJobs() }));
+  app.get('/api/m4b/sources', async () => ({ items: await m4b.sources() }));
+  app.get<{ Querystring: { path?: string } }>('/api/m4b/inspect', async (req) => m4b.inspect(String(req.query.path ?? '')));
+  app.post<{ Body: Record<string, unknown> | null }>('/api/m4b', async (req) => m4b.make(req.body ?? {}));
+  app.delete<Id>('/api/m4b/:id', async (req) => { m4b.dropJob(req.params.id); return { ok: true }; });
 
   // ---- the web app ----
   if (existsSync(config.webDir)) {

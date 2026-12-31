@@ -24,6 +24,44 @@ export async function testProwlarr(from: Settings): Promise<string> {
   return `Connected, ${on} ${on === 1 ? 'indexer' : 'indexers'} and ${ready} download ${ready === 1 ? 'client' : 'clients'}`;
 }
 
+export interface Indexer { name: string; /** Counts what is downloaded against a ratio. */ counted: boolean; /** What it is set to leave out of every search. */ hides: string | null }
+const MAM_TYPES: Record<number, string> = { 2: 'freeleech torrents', 3: 'freeleech and VIP torrents', 4: 'VIP torrents', 5: 'torrents that aren’t VIP' };
+
+/** Some indexers can be told in Prowlarr to list only part of what they have. Nothing in a search's answer says so. */
+export function indexerRules(row: Row): Indexer {
+  const fields = Array.isArray(row.fields) ? (row.fields as Row[]) : [];
+  const type = /anonamouse/i.test(row.implementation ?? '') ? MAM_TYPES[Number(fields.find((f) => f.name === 'searchType')?.value)] : undefined;
+  const free = fields.some((f) => /free_?leech(_?only)?$/i.test(f.name ?? '') && f.value === true);
+  return { name: row.name ?? 'Indexer', counted: row.protocol === 'torrent' && row.privacy !== 'public', hides: type ?? (free ? 'freeleech torrents' : null) };
+}
+
+let known: { key: string; at: number; list: Map<number, Indexer> } | null = null;
+/** Searching works without these details, so not getting them only means less is said about each release. */
+async function indexers(): Promise<Map<number, Indexer>> {
+  const { url, headers } = connection();
+  const key = url + headers['X-Api-Key'];
+  if (known?.key === key && Date.now() - known.at < 10 * 60e3) return known.list;
+  try {
+    const rows = await callJson<Row[]>(`${url}/api/v1/indexer`, { service: 'Prowlarr', headers });
+    known = { key, at: Date.now(), list: new Map(rows.filter((r) => r.enable).map((r) => [r.id as number, indexerRules(r)])) };
+    return known.list;
+  } catch { return new Map(); }
+}
+
+/** Why a book could be on an indexer and still not turn up here. */
+export async function hiddenBy(): Promise<string[]> {
+  return [...(await indexers()).values()].filter((i) => i.hides).map((i) => `${i.name} is set in Prowlarr to list only ${i.hides}, so it could have this book without it showing up here.`);
+}
+
+/** What the release costs. Prowlarr flags what is free, and MyAnonamouse titles end in [VIP] when it applies. */
+export function termsOf(row: Row, indexer: Indexer | undefined): Pick<Release, 'terms' | 'vip'> {
+  if (row.protocol === 'usenet') return {};
+  const flags = (Array.isArray(row.indexerFlags) ? row.indexerFlags : []).map((f) => String(f).toLowerCase());
+  const terms = flags.some((f) => f === 'freeleech' || f === 'neutralleech') ? 'free' : flags.includes('halfleech') ? 'half' : indexer?.counted ? 'full' : undefined;
+  if (indexer && !indexer.counted) return {};
+  return { ...(terms ? { terms } : {}), ...(/\[VIP\]\s*$/i.test(row.title ?? '') ? { vip: true } : {}) };
+}
+
 async function search(text: string, kind: Kind): Promise<Row[]> {
   const { url, headers } = connection();
   const params = new URLSearchParams({ query: text, type: 'search', categories: String(CATEGORY[kind]), limit: '100' });
@@ -35,6 +73,7 @@ export async function findReleases(book: Card, kind: Kind, words?: Words): Promi
   const prefs = settings().requests;
   const preferred = kind === 'ebook' ? prefs.ebookFormats : prefs.audioFormats;
   const found = new Map<string, Release>();
+  const sites = await indexers();
   const title = normalize(book.title);
   for (const text of words ? [`${words.author} ${words.title}`.trim()] : [`${normalize(book.authors[0] ?? '')} ${title}`.trim(), title]) {
     for (const row of await search(text, kind)) {
@@ -43,7 +82,7 @@ export async function findReleases(book: Card, kind: Kind, words?: Words): Promi
         guid: row.guid, indexerId: row.indexerId, indexer: row.indexer ?? 'Indexer', title: row.title, size: row.size ?? 0,
         protocol: row.protocol === 'usenet' ? 'usenet' : 'torrent', seeders: row.seeders ?? null,
         ageDays: row.age ?? null, infoHash: row.infoHash?.toLowerCase() || null,
-        infoUrl: /^https?:\/\//i.test(row.infoUrl ?? '') ? row.infoUrl : null,
+        infoUrl: /^https?:\/\//i.test(row.infoUrl ?? '') ? row.infoUrl : null, ...termsOf(row, sites.get(row.indexerId)),
       }, book, kind, preferred, undefined, Boolean(words));
       if (release) found.set(`${release.indexerId}:${release.guid}`, release);
     }
@@ -63,5 +102,5 @@ export async function grab(release: Release): Promise<void> {
   const body = await res.text();
   let message = '';
   try { const json = JSON.parse(body); message = json.message ?? json[0]?.errorMessage ?? ''; } catch { /* not JSON */ }
-  throw new ServiceError(res.status === 404 ? 'expired' : `Prowlarr could not send it to the download client${message ? `: ${message}` : ` (${res.status})`}`, res.status);
+  throw new ServiceError(res.status === 404 ? 'expired' : `Prowlarr could not send it to the download client${message ? `: ${message}` : ` (${res.status})`}${release.vip ? '. It’s marked VIP, so your account there may not be allowed to download it.' : ''}`, res.status);
 }

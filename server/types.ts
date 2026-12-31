@@ -1,6 +1,6 @@
 export type Kind = 'ebook' | 'audiobook';
 export type RequestStatus =
-  | 'searching' | 'choose' | 'not_found' | 'downloading' | 'pick_files' | 'importing' | 'docked' | 'done' | 'failed';
+  | 'searching' | 'choose' | 'not_found' | 'downloading' | 'pick_files' | 'importing' | 'docked' | 'missing' | 'done' | 'failed';
 
 export interface Card {
   id: number;
@@ -73,6 +73,10 @@ export interface Release {
   match: 'exact' | 'partial';
   notes: string[];
   score: number;
+  /** What downloading it costs on a tracker that counts ratio. Left out for public trackers, where it makes no difference. */
+  terms?: 'free' | 'half' | 'full';
+  /** Marked as only for the tracker's VIP members. */
+  vip?: boolean;
   /** Who wrote it, when the source says so separately from the title. */
   author?: string | null;
   /** The source names somebody else, so this is another book with the same title. */
@@ -81,6 +85,12 @@ export interface Release {
   asked?: Words;
   /** Set when this torrent holds a whole series: the books that may be in it, and where it was saved once finished. */
   pack?: { books: Pick<Card, 'id' | 'title' | 'subtitle' | 'authors' | 'series'>[]; path?: string };
+  /** Set for a magnet link: whether its files still have to be chosen ("wait"), by the reader if need be ("ask"). */
+  choice?: 'wait' | 'ask' | 'done';
+  /** Readlyst added this torrent itself, so it may leave out files that nobody asked for. */
+  ours?: boolean;
+  /** This book's files, named as in the torrent. Left out when all of it belongs to the book. */
+  only?: string[];
   /** Set when a source plugin found it, with the plugin's own record of it. */
   plugin?: { type: string; raw: Record<string, unknown> };
 }

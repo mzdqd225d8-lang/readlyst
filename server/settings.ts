@@ -11,6 +11,10 @@ export interface Settings {
     autoGrab: boolean;
     /** What happens to a finished download: torrents keep seeding under "auto". */
     transfer: 'auto' | 'copy' | 'move';
+    /** Leave the choice to the reader when a release would count against their ratio or is only for VIPs. */
+    freeOnly: boolean;
+    /** Turn audiobooks that come as MP3s into one M4B with chapters. */
+    makeM4b: boolean;
     ebookFormats: string[];
     audioFormats: string[];
   };
@@ -38,7 +42,7 @@ const DEFAULTS: Settings = {
   prowlarr: { url: '', apiKey: '' },
   qbittorrent: { url: '', username: '', password: '', path: '/downloads', category: '' },
   sabnzbd: { url: '', apiKey: '', path: '/downloads' },
-  requests: { autoGrab: true, transfer: 'auto', ebookFormats: ['epub', 'azw3', 'mobi', 'pdf'], audioFormats: ['m4b', 'mp3'] },
+  requests: { autoGrab: true, transfer: 'auto', freeOnly: false, makeM4b: false, ebookFormats: ['epub', 'azw3', 'mobi', 'pdf'], audioFormats: ['m4b', 'mp3'] },
   ntfy: { url: 'https://ntfy.sh', topic: '', token: '' },
   discord: { webhook: '' },
   telegram: { botToken: '', chat: '' },

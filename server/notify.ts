@@ -116,7 +116,7 @@ const mark = (id: number, moment: string | null) => db.prepare('UPDATE requests 
 
 /** Tells the reader about requests that have reached a point where something is up to them. */
 export async function announce(): Promise<void> {
-  const rows = db.prepare("SELECT id, kind, status, detail, card, remind_at, notified FROM requests WHERE status IN ('docked','choose','pick_files','failed','not_found') OR notified IS NOT NULL").all() as Record<string, any>[];
+  const rows = db.prepare("SELECT id, kind, status, detail, card, remind_at, notified FROM requests WHERE status IN ('docked','choose','pick_files','failed','missing','not_found') OR notified IS NOT NULL").all() as Record<string, any>[];
   const s = settings();
   const on = channels(s).length > 0;
   const fresh = new Map<Exclude<NoticeKind, 'series'>, (Noticed & { moment: string })[]>();

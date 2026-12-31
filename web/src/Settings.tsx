@@ -7,7 +7,7 @@ import { Problem, Spinner } from './parts.tsx';
 import { Plugins } from './Plugins.tsx';
 
 const JOIN_LINK = 'https://hardcover.app/join';
-const TOKEN_LINK = 'https://hardcover.app/account/api/keys/new?scope=read:me:content+read:library+read:catalog+read:vibes+write:library';
+export const TOKEN_LINK = 'https://hardcover.app/account/api/keys/new?scope=read:me:content+read:library+read:catalog+read:vibes+read:lists+write:library';
 export type Group = keyof Settings;
 type Draft = Record<string, Record<string, unknown>>;
 
@@ -115,6 +115,10 @@ function Form({ page }: { page: Page }) {
       <Service group="requests" title="Requests" {...card}>
         <label className="switch"><input type="checkbox" checked={Boolean(draft.requests!.autoGrab)} onChange={(e) => set('requests', 'autoGrab', e.target.checked)} /><i aria-hidden />Download the best release automatically</label>
         <small className="muted">Only when its title and author match exactly. Otherwise you pick.</small>
+        <label className="switch"><input type="checkbox" checked={Boolean(draft.requests!.freeOnly)} onChange={(e) => set('requests', 'freeOnly', e.target.checked)} /><i aria-hidden />Ask me first when it isn’t freeleech</label>
+        <small className="muted">For private trackers. A book that would count against your ratio, or is for VIPs, waits under Needs you and says so.</small>
+        <label className="switch"><input type="checkbox" checked={Boolean(draft.requests!.makeM4b)} onChange={(e) => set('requests', 'makeM4b', e.target.checked)} /><i aria-hidden />Turn MP3 audiobooks into one M4B</label>
+        <small className="muted">With chapters, details and a cover, before it goes to BookOrbit. The MP3s you downloaded stay as they are. For MP3s you already have, use the <Link to="/m4b">M4B maker</Link>.</small>
         <label>When a download finishes<select value={String(draft.requests!.transfer)} onChange={(e) => set('requests', 'transfer', e.target.value)}>
           <option value="auto">Copy torrents so they keep seeding, move Usenet</option><option value="copy">Always copy</option><option value="move">Always move</option></select></label>
         <label>Ebook formats, best first<input value={(draft.requests!.ebookFormats as string[]).join(', ')} onChange={(e) => set('requests', 'ebookFormats', e.target.value.toLowerCase().split(/[,\s]+/))} /></label>

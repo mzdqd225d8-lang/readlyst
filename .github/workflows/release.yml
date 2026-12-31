@@ -20,6 +20,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - run: sudo apt-get update -qq && sudo apt-get install -yqq --no-install-recommends ffmpeg
       - run: npm ci --no-audit --no-fund
       - run: npm run check
       - run: npm test
@@ -40,12 +41,26 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
+      # For installing ffmpeg in the arm64 image.
+      - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
+      # Nothing is published unless the image starts and its ffmpeg can make M4Bs.
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: readlyst:test
+          cache-from: type=gha
+      - run: |
+          docker run --rm readlyst:test sh -c 'ffprobe -version >/dev/null && ffmpeg -hide_banner -encoders | grep -w aac'
+          docker run -d --name test -p 8788:8788 readlyst:test
+          for i in $(seq 20); do curl -fs http://127.0.0.1:8788/api/health && break; sleep 1; done
+          curl -fs http://127.0.0.1:8788/api/health || { docker logs test; exit 1; }
       - uses: docker/build-push-action@v7
         with:
           context: .

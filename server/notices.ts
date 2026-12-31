@@ -6,7 +6,7 @@ export type NoticeKind = 'ready' | 'needs' | 'reminders' | 'series';
 export interface Note { title: string; message: string; /** Where in Readlyst it leads. */ path: string }
 export interface Noticed { id: number; title: string; kind: Kind; status: RequestStatus; detail: string | null; remindAt: number | null; notified: string | null }
 
-const NEEDS: RequestStatus[] = ['choose', 'pick_files', 'failed'];
+const NEEDS: RequestStatus[] = ['choose', 'pick_files', 'failed', 'missing'];
 
 /** Names the moment a request is at, so each one is told once. Null while there is nothing to tell. */
 export function momentOf(r: Pick<Noticed, 'status' | 'remindAt'>, now = Date.now()): string | null {
@@ -20,7 +20,7 @@ const TITLES: Record<Exclude<NoticeKind, 'series'>, [string, string]> = {
   needs: ['Needs you', 'requests need you'],
   reminders: ['Reminder', 'books still not found'],
 };
-const ASKS: Partial<Record<RequestStatus, string>> = { choose: 'Pick a release.', pick_files: 'Pick the files.' };
+const ASKS: Partial<Record<RequestStatus, string>> = { choose: 'Pick a release.', pick_files: 'Pick the files.', missing: 'It left the Book Dock, but isn’t in BookOrbit.' };
 
 /** Everything of one sort goes in a single message, so a whole series doesn't buzz ten times. */
 export function compose(kind: Exclude<NoticeKind, 'series'>, items: Noticed[]): Note {

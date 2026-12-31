@@ -1,11 +1,12 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { BookOpen, ExternalLink, EyeOff, Headphones, Heart, Link2, Plus, RefreshCw, ShieldAlert, Star } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { api, client, refreshBooks, type Book, type OrbitOnly, type Review, type Series, type ShelfCard, type Tag } from './api.ts';
 import { FollowButton, SeriesAsk } from './Tracker.tsx';
+import { tint } from './motion.ts';
 import { isOut } from '../../server/match.ts';
-import { compact, Cover, Dialog, Empty, Formats, isFuture, longDate, missingKinds, Problem, RequestBadge, Shelf, SHELVES, Spinner, Stars, Tile, TileSkeletons, useAsk } from './parts.tsx';
+import { compact, Cover, Dialog, Empty, Formats, isFuture, longDate, missingKinds, glimpseOf, Problem, RequestBadge, Shelf, SHELVES, Spinner, Stars, Tile, TileSkeletons, useAsk } from './parts.tsx';
 
 function Ownership({ book, children }: { book: ShelfCard; children?: ReactNode }) {
   const ask = useAsk();
@@ -135,8 +136,12 @@ export function BookPage() {
   const reviews = useQuery({ queryKey: ['reviews', id], queryFn: () => api<{ items: Review[] }>(`/books/${id}/reviews`) });
   const similar = useQuery({ queryKey: ['similar', id], queryFn: () => api<{ items: ShelfCard[] }>(`/books/${id}/similar`) });
   const reload = useMutation({ mutationFn: () => api<Book>(`/books/${id}?fresh=1`), onSuccess: (d) => client.setQueryData(['book', id], d) });
+  const early = detail.data?.redirect ? undefined : detail.data ?? glimpseOf(id);
+  useEffect(() => tint(early?.color ?? null), [early?.color]);
   if (detail.isError) return <Problem error={detail.error} retry={() => void detail.refetch()} />;
-  if (!detail.data) return <Spinner label="Opening the book" />;
+  if (!detail.data) return !early ? <Spinner label="Opening the book" /> : (
+    <div className="book">{early.cover && <img className="glow" src={early.cover} alt="" referrerPolicy="no-referrer" />}
+      <div className="book-top"><div className="book-cover"><Cover key={id} book={early} eager /></div><div className="book-main"><h1>{early.title}</h1><p className="by">{early.authors.join(', ')}</p><Spinner label="Opening the book" /></div></div></div>);
   const book = detail.data;
   if (book.redirect) return <Navigate to={`/book/${book.redirect}`} replace />;
   const facts = [
@@ -148,7 +153,7 @@ export function BookPage() {
       <title>{`${book.title} · Readlyst`}</title>
       {book.cover && <img className="glow" src={book.cover} alt="" referrerPolicy="no-referrer" />}
       <div className="book-top">
-        <div className="book-cover"><Cover book={book} eager /></div>
+        <div className="book-cover"><Cover key={id} book={book} eager /></div>
         <div className="book-main">
           {book.allSeries.length > 0 && <p className="in-series">{book.allSeries.slice(0, 3).map((s) => <Link key={s.id} to={`/series/${s.id}`}>{s.name}{s.position != null && ` #${s.position}`}</Link>)}</p>}
           <h1>{book.title}</h1>

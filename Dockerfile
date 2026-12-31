@@ -14,6 +14,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 
 FROM node:24-alpine
+# Joins MP3s into M4Bs.
+RUN apk add --no-cache ffmpeg
 WORKDIR /app
 ENV NODE_ENV=production PORT=8788 DATA_DIR=/data DOWNLOADS_DIR=/downloads BOOK_DOCK_DIR=/book-dock PUID=1000 PGID=1000
 COPY --from=modules /app/node_modules ./node_modules

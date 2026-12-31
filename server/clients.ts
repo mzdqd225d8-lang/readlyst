@@ -15,6 +15,8 @@ export interface Download {
   message: string | null;
   /** Where the client says the files are, as this container sees them. */
   path: string | null;
+  /** The folders a torrent may be in, as the client names them: where it is saved, and where it waits until it is complete. */
+  folders?: string[];
 }
 
 /** The share of words two release names have in common. */
@@ -84,6 +86,7 @@ async function findTorrent(release: Release, ref: string | null, grabbedAt: numb
     ref: String(hit.hash).toLowerCase(), progress: hit.progress ?? 0, state: failed ? 'failed' : complete ? 'complete' : 'active',
     message: failed ? `qBittorrent reports “${hit.state}”` : WAITING[hit.state] ?? null,
     path: hit.content_path ? localPath(hit.content_path, s.qbittorrent.path) : null,
+    folders: [hit.save_path, hit.download_path].filter(Boolean),
   };
 }
 
@@ -105,19 +108,62 @@ export async function addTorrent(file: Buffer): Promise<void> {
   await add(s, 'name="torrents"; filename="book.torrent"\r\nContent-Type: application/x-bittorrent', file);
 }
 
-/** Hands over a magnet link. One that is there already is left alone, so its download can simply be followed. */
-export async function addMagnet(magnet: Magnet): Promise<void> {
+/**
+ * Hands over a magnet link, and tells whether it is new. One that is there already is left alone, so its download
+ * can simply be followed. A new one waits once its list of files is known, until arrange() says which to download.
+ */
+export async function addMagnet(magnet: Magnet): Promise<boolean> {
   const s = settings();
   if (!s.qbittorrent.url) throw new ServiceError('Magnet links go to qBittorrent, so connect it under Settings > Downloads first');
-  if ((await qbittorrent(s, 'torrents/info')).some((t) => hashOf(t).includes(magnet.hash))) return;
-  await add(s, 'name="urls"', Buffer.from(magnet.uri));
+  const there = async () => (await qbittorrent(s, 'torrents/info')).some((t) => hashOf(t).includes(magnet.hash));
+  if (await there()) return false;
+  try { await add(s, 'name="urls"', Buffer.from(magnet.uri), { stopCondition: 'MetadataReceived' }); } catch (err) {
+    // A busy client may take the link and still answer too late, or not at all.
+    if (!(await there().catch(() => false))) throw err;
+  }
+  return true;
 }
 
-async function add(s: Settings, header: string, content: Buffer): Promise<void> {
+export interface TorrentFile { index: number; name: string; size: number; progress: number; wanted: boolean }
+
+/** What is inside a torrent. Empty until qBittorrent has found out from the people sharing it. */
+export async function torrentFiles(hash: string): Promise<TorrentFile[]> {
+  const list = await qbittorrent(settings(), `torrents/files?hash=${hash}`).catch((err: ServiceError) => { if (err.status === 404 || err.status === 409) return []; throw err; });
+  return list.map((f, i) => ({ index: f.index ?? i, name: String(f.name).replaceAll('\\', '/'), size: f.size ?? 0, progress: f.progress ?? 0, wanted: f.priority !== 0 }));
+}
+
+/**
+ * Has the files that were asked for downloaded, and starts the torrent if it was waiting for that. With "others" off,
+ * the rest is left out, except what is already complete: that carries on being shared.
+ */
+export async function arrange(hash: string, files: TorrentFile[], wanted: Set<string>, others: boolean): Promise<void> {
+  const s = settings();
+  const priority = async (ids: number[], to: number) => {
+    for (let i = 0; i < ids.length; i += 5000) await command(s, 'torrents/filePrio', { hash, id: ids.slice(i, i + 5000).join('|'), priority: String(to) });
+  };
+  await priority(files.filter((f) => wanted.has(f.name) && !f.wanted).map((f) => f.index), 1);
+  if (!others) await priority(files.filter((f) => !wanted.has(f.name) && f.wanted && f.progress < 1).map((f) => f.index), 0);
+}
+
+export async function startTorrent(hash: string): Promise<void> {
+  // Called "resume" before qBittorrent 5.
+  await command(settings(), 'torrents/start', { hashes: hash }).catch((err: ServiceError) => { if (err.status !== 404) throw err; return command(settings(), 'torrents/resume', { hashes: hash }); });
+}
+
+async function command(s: Settings, path: string, form: Record<string, string>): Promise<void> {
+  const res = await call(`${s.qbittorrent.url}/api/v2/${path}`, {
+    service: 'qBittorrent', method: 'POST', body: new URLSearchParams(form).toString(),
+    headers: { referer: s.qbittorrent.url, origin: s.qbittorrent.url, 'content-type': 'application/x-www-form-urlencoded', ...(session.cookie ? { cookie: session.cookie } : {}) },
+  });
+  if (!res.ok) throw new ServiceError(`qBittorrent answered ${res.status}`, res.status);
+}
+
+async function add(s: Settings, header: string, content: Buffer, more: Record<string, string> = {}): Promise<void> {
   const edge = `readlyst${Date.now()}`;
   const category = s.qbittorrent.category.replace(/[\r\n]/g, '');
+  const fields = Object.entries({ ...(category ? { category } : {}), ...more });
   const body = Buffer.concat([
-    Buffer.from(`${category ? `--${edge}\r\nContent-Disposition: form-data; name="category"\r\n\r\n${category}\r\n` : ''}--${edge}\r\nContent-Disposition: form-data; ${header}\r\n\r\n`),
+    Buffer.from(`${fields.map(([k, v]) => `--${edge}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`).join('')}--${edge}\r\nContent-Disposition: form-data; ${header}\r\n\r\n`),
     content, Buffer.from(`\r\n--${edge}--\r\n`),
   ]);
   const res = await call(`${s.qbittorrent.url}/api/v2/torrents/add`, {

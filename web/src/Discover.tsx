@@ -3,7 +3,8 @@ import { Check, ChevronLeft, ChevronRight, ExternalLink, Pause, Play, Plus, Refr
 import { useDeferredValue, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, client, type Discover, type ShelfCard, type State } from './api.ts';
-import { bookLink, compact, Cover, Empty, longDate, Problem, Rating, Shelf, Tile, TileSkeletons, useAsk } from './parts.tsx';
+import { bookLink, compact, Cover, Empty, longDate, Problem, Rating, Shelf, Tile, TileSkeletons, opening, useAsk, lean } from './parts.tsx';
+import { tint } from './motion.ts';
 
 type Series = NonNullable<Discover['series']['data']>[number];
 
@@ -136,6 +137,7 @@ function Featured({ books }: { books: ShelfCard[] }) {
   const touch = useRef<number | null>(null);
   const go = (n: number) => setAt((n + books.length) % books.length);
   const current = Math.min(at, books.length - 1);
+  useEffect(() => tint(books[current]?.color ?? null), [books, current]);
   useEffect(() => {
     if (stopped || held || books.length < 2) return;
     // Nobody is looking at it behind a dialog or in a tab in the background.
@@ -143,7 +145,7 @@ function Featured({ books }: { books: ShelfCard[] }) {
     return () => clearInterval(timer);
   }, [at, stopped, held, books.length]);
   return (
-    <div className="heroes" role="region" aria-roledescription="carousel" aria-label="Featured books"
+    <div className={`heroes ${stopped ? 'stopped' : held ? 'held' : ''}`} role="region" aria-roledescription="carousel" aria-label="Featured books"
       onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHeld(true); }} onPointerLeave={() => setHeld(false)}
       onFocus={(e) => { if (e.target.matches(':focus-visible')) setHeld(true); }} onBlur={() => setHeld(false)}
       onTouchStart={(e) => { touch.current = e.touches[0]!.clientX; }}
@@ -164,14 +166,14 @@ function Hero({ book, hidden }: { book: ShelfCard; hidden: boolean }) {
   return (
     <div className="hero" inert={hidden}>
       {book.cover && <img className="glow" src={book.cover} alt="" referrerPolicy="no-referrer" />}
-      <Link to={bookLink(book)} className="hero-cover" tabIndex={-1} aria-hidden><Cover book={book} eager /></Link>
+      <Link to={bookLink(book)} className="hero-cover" {...opening(book)} {...lean(book.color)} tabIndex={-1} aria-hidden><Cover book={book} eager /></Link>
       <div className="hero-text">
         <p className="note">{book.reason}</p>
-        <h1><Link to={bookLink(book)}>{book.title}</Link></h1>
+        <h1><Link to={bookLink(book)} {...opening(book)}>{book.title}</Link></h1>
         <p className="by">{book.authors.join(', ')}</p>
         <p className="facts"><Rating value={book.rating} />{book.readers > 0 && <span>{compact(book.readers)} readers</span>}{book.series && <Link to={`/series/${book.series.id}`}>{book.series.name}{book.series.position != null && ` #${book.series.position}`}</Link>}</p>
         {book.blurb && <p className="blurb">{book.blurb}</p>}
-        <div className="row">{!book.requests.length && <button className="button" onClick={() => ask(book)}><Plus size={17} aria-hidden />Add to Library</button>}<Link className="button second" to={bookLink(book)}>About this book</Link></div>
+        <div className="row">{!book.requests.length && <button className="button" onClick={() => ask(book)}><Plus size={17} aria-hidden />Add to Library</button>}<Link className="button second" to={bookLink(book)} {...opening(book)}>About this book</Link></div>
       </div>
     </div>
   );

@@ -108,6 +108,18 @@ const vibes: Row[] = [
   { id: 4, title: 'One-sitting reads', slug: 'one-sitting', description: 'Short, sharp and done by midnight.', vibe_type: 0, user: readers[0], user_id: 20, featured: true, privacy_setting_id: 1, featured_at: '2026-11-01', cached_book_ids: byGenre('Literary Fiction') },
 ].map((v) => ({ featured: false, featured_at: null, privacy_setting_id: 3, updated_at: '2026-12-01', ...v }));
 
+const lists: Row[] = ([
+  [1, me, 'Rainy weekend', 'Short books with a storm in them.', false, ['Paper Weather', 'Undertow', 'Lantern Weather', 'Static Bloom', 'Emberwood', 'The Moth Collector']],
+  [2, me, 'Best of the decade', null, true, ['The Drowned Meridian', 'Hollow Station', 'What the Orchard Kept', 'Emberwood', 'A Wick Burns Low', 'Terminal Drift', 'Copper Saints', 'Rooks in Session', 'Saltmarsh']],
+  [3, me, 'Nothing yet', null, false, []],
+  [4, readers[0], 'Harbours and lighthouses', 'Everything I could find that smells of salt.', false, ['Nine Ways to Leave a Harbour', 'The Drowned Meridian', 'Tidewrit', 'The Last Soundings', 'Saltmarsh']],
+  [5, readers[2], 'Hugo-ish', 'Science fiction that deserved a prize.', true, ['Orbit of Glass', 'Station Zero', 'Night Bus to Verity', 'Soft Landing']],
+] as [number, Row, string, string | null, boolean, string[]][]).map(([id, user, name, description, ranked, titles]) => ({
+  id, user, user_id: user.id, name, slug: name.toLowerCase().replace(/[^a-z]+/g, '-'), description, ranked, books_count: titles.length, public: id !== 1, updated_at: `2026-12-0${id}`,
+  list_books: titles.map((title, i) => ({ id: id * 100 + i, list_id: id, position: ranked ? i + 1 : null, book: find(title), book_id: find(title).id })),
+}));
+const followedLists: Row[] = [4, 5].map((id) => ({ id, user_id: me.id, list_id: id, list: lists.find((l) => l.id === id), created_at: `2026-11-0${id}` }));
+
 // ---- a small reading of Hasura's filters ----
 const cmp = (a: any, b: any) => (typeof a === 'string' && typeof b === 'string' ? a.localeCompare(b) : Number(a) - Number(b));
 function matches(row: any, where: Row | undefined): boolean {
@@ -155,7 +167,7 @@ const schema = buildSchema(readFileSync(process.env.HARDCOVER_SCHEMA!, 'utf8'), 
 const listArgs = (rows: Row[]) => (args: Row) => select(rows, args);
 const root: Row = {
   insert_user_book: insertBook, update_user_book: ({ id, object }: Row) => change(userBooks.find((b) => b.id === id)!, object),
-  me: () => [me], books: listArgs(books), user_books: listArgs(userBooks), vibes: listArgs(vibes), series: listArgs(series), book_series: listArgs(bookSeries),
+  me: () => [me], books: listArgs(books), user_books: listArgs(userBooks), vibes: listArgs(vibes), lists: listArgs(lists), followed_lists: listArgs(followedLists), list_books: listArgs(lists.flatMap((l) => l.list_books)), series: listArgs(series), book_series: listArgs(bookSeries),
   editions: () => [], books_by_pk: ({ id }: Row) => books.find((b) => b.id === id) ?? null, series_by_pk: ({ id }: Row) => series.find((s) => s.id === id) ?? null,
   books_trending: ({ limit, duration }: Row) => ({ ids: books.filter((b) => b.users_count > 40 && b.release_date < ahead(0)).toSorted((a, b) => (duration === 'all' ? b.users_count - a.users_count : b.id * 31 % 17 - a.id * 31 % 17)).slice(0, limit).map((b) => b.id), error: null }),
   search: ({ query, per_page, fields }: Row) => {
@@ -188,9 +200,12 @@ createServer(async (req, res) => {
   for await (const chunk of req) body += chunk;
   res.setHeader('content-type', 'application/json');
   const readOnly = req.headers.authorization === 'Bearer demo-read-token';
-  if (!readOnly && req.headers.authorization !== 'Bearer demo-token') { res.statusCode = 401; res.end('{"error":"invalid_token"}'); return; }
+  /** A token made before Readlyst asked for lists. */
+  const noLists = req.headers.authorization === 'Bearer demo-old-token';
+  if (!readOnly && !noLists && req.headers.authorization !== 'Bearer demo-token') { res.statusCode = 401; res.end('{"error":"invalid_token"}'); return; }
   const { query, variables } = JSON.parse(body);
   if (readOnly && query.startsWith('mutation')) { res.statusCode = 403; res.end('{"error":"insufficient_scope","scope":"write:library"}'); return; }
+  if (noLists && /\blists\b|list_books/.test(query)) { res.statusCode = 403; res.end('{"error":"insufficient_scope","scope":"read:lists"}'); return; }
   if (process.env.FAKE_LOG) console.log(/query (\w+)/.exec(query)?.[1]);
   const out = await graphql({ schema, source: query, variableValues: variables, rootValue: root, fieldResolver: (src, args, _ctx, info) => {
     const value = src?.[info.fieldName];
