@@ -47,6 +47,8 @@ db.exec(`
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   );
+  -- What was found, suggested and changed for the genres of each BookOrbit book.
+  CREATE TABLE IF NOT EXISTS genre_books (id INTEGER PRIMARY KEY, entry TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS follows (series_id INTEGER PRIMARY KEY, name TEXT NOT NULL, kinds TEXT NOT NULL, known TEXT NOT NULL, since TEXT NOT NULL);
 `);
 

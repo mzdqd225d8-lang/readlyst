@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { SeriesAsk } from './Tracker.tsx';
-import { ArrowDownUp, ArrowLeft, ArrowRight, ListFilter, ListPlus, RefreshCw, Search } from 'lucide-react';
+import { ArrowDownUp, ArrowLeft, ArrowRight, ListFilter, ListPlus, RefreshCw, Search, Tags } from 'lucide-react';
 import { useDeferredValue, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api, client, type Kind, type Library, type ShelfCard, type State } from './api.ts';
@@ -51,6 +51,7 @@ export function LibraryPage() {
   const books = list.data?.pages.flatMap((p) => p.items) ?? [];
   const report = state.data?.sync;
   const connected = state.data?.connected;
+  const waiting = state.data?.genres?.waiting ?? 0;
   const lacking = source === 'bookorbit' ? !connected?.bookorbit && 'BookOrbit' : source === 'hardcover' ? !connected?.hardcover && 'Hardcover' : !connected?.bookorbit && !connected?.hardcover && 'BookOrbit and Hardcover';
   const [asking, setAsking] = useState<string | null>(null);
   // Offered where most of what is shown lacks something, and on any single shelf.
@@ -62,7 +63,8 @@ export function LibraryPage() {
   return (
     <>
       <header className="page-head"><h1>Library</h1>
-        <button className="quiet" onClick={() => sync.mutate()} disabled={report?.running}><RefreshCw size={15} className={report?.running ? 'spin' : ''} aria-hidden />{report?.running ? 'Syncing' : 'Sync now'}</button>
+        <span className="row-links">{connected?.bookorbit && <Link className="quiet" to="/genres"><Tags size={15} aria-hidden />Genres{waiting > 0 && ` (${waiting} to review)`}</Link>}
+        <button className="quiet" onClick={() => sync.mutate()} disabled={report?.running}><RefreshCw size={15} className={report?.running ? 'spin' : ''} aria-hidden />{report?.running ? 'Syncing' : 'Sync now'}</button></span>
       </header>
       <div className="library-top">
         <div className="tabs big" role="group" aria-label="Which library">

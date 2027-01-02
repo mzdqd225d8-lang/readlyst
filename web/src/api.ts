@@ -7,6 +7,7 @@ import type { Entry } from '../../server/importer.ts';
 import type { Settings } from '../../server/settings.ts';
 import type { listDetail, readerLists } from '../../server/lists.ts';
 import type { inspect, Job } from '../../server/m4b.ts';
+import type { genrePage } from '../../server/genres.ts';
 import type { trackSeries } from '../../server/tracker.ts';
 import type { checkPlugin, listPlugins } from '../../server/plugins.ts';
 import type { versionReport } from '../../server/version.ts';
@@ -23,6 +24,7 @@ export type Tracker = Awaited<ReturnType<typeof trackSeries>>;
 export type Lists = Awaited<ReturnType<typeof readerLists>>;
 export type BookList = Awaited<ReturnType<typeof listDetail>>;
 export type Mp3Book = Awaited<ReturnType<typeof inspect>>;
+export type Genres = ReturnType<typeof genrePage>;
 export type { Job };
 export type Plugin = ReturnType<typeof listPlugins>[number];
 export type PluginCheck = Awaited<ReturnType<typeof checkPlugin>>;
@@ -43,6 +45,8 @@ export interface State {
   update?: string | null;
   /** A new install whose owner hasn't been through the setup steps yet. */
   welcome?: boolean;
+  /** Genre suggestions: whether they're on, and how many books wait to be reviewed. */
+  genres?: { on: boolean; waiting: number };
   connected?: { hardcover: boolean; bookorbit: boolean; prowlarr: boolean; qbittorrent: boolean };
 }
 export interface SettingsPage {
@@ -63,7 +67,7 @@ export const client = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: false, refetchOnWindowFocus: false } },
 });
 /** Everything that shows a book's status goes stale together. */
-export const refreshBooks = () => client.invalidateQueries({ predicate: (q) => !['settings', 'state', 'plugins'].includes(String(q.queryKey[0])) });
+export const refreshBooks = () => client.invalidateQueries({ predicate: (q) => !['settings', 'state', 'plugins', 'genre-access'].includes(String(q.queryKey[0])) });
 
 const SAVED_SECRET = '••••••••';
 const plain = (url: unknown) => String(url ?? '').trim().replace(/^http:\/\//i, '').replace(/\/+$/, '').toLowerCase();

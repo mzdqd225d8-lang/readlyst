@@ -18,6 +18,22 @@ export interface Settings {
     ebookFormats: string[];
     audioFormats: string[];
   };
+  genres: {
+    /** Look up the genres of BookOrbit's books and suggest tidier ones. */
+    on: boolean;
+    /** Write suggestions without waiting for the reader, for books a source knows. */
+    autoApply: boolean;
+    maxGenres: number;
+    lgbtq: boolean;
+    tropes: boolean;
+    warnings: boolean;
+    warningPrefix: string;
+    /** Stop a metadata refresh in BookOrbit from changing genres that were written. */
+    lock: boolean;
+    goodreads: boolean;
+    /** A metadata provider made for BookOrbit, such as Romance.io's. */
+    provider: string;
+  };
   ntfy: { url: string; topic: string; token: string };
   discord: { webhook: string };
   /** The chat is found from the last message the bot was sent, so most people never type it. */
@@ -43,6 +59,7 @@ const DEFAULTS: Settings = {
   qbittorrent: { url: '', username: '', password: '', path: '/downloads', category: '' },
   sabnzbd: { url: '', apiKey: '', path: '/downloads' },
   requests: { autoGrab: true, transfer: 'auto', freeOnly: false, makeM4b: false, ebookFormats: ['epub', 'azw3', 'mobi', 'pdf'], audioFormats: ['m4b', 'mp3'] },
+  genres: { on: false, autoApply: false, maxGenres: 3, lgbtq: true, tropes: true, warnings: true, warningPrefix: 'CW:', lock: false, goodreads: true, provider: '' },
   ntfy: { url: 'https://ntfy.sh', topic: '', token: '' },
   discord: { webhook: '' },
   telegram: { botToken: '', chat: '' },
@@ -83,7 +100,7 @@ function cleanValue(key: string, value: unknown, current: unknown): unknown {
   if (Array.isArray(current)) return Array.isArray(value) ? value.map(String).slice(0, 12) : current;
   const text = String(value ?? '').trim();
   if (key === 'transfer') return ['auto', 'copy', 'move'].includes(text) ? text : current;
-  if (key === 'url' || key === 'publicUrl' || key === 'address') {
+  if (key === 'url' || key === 'publicUrl' || key === 'address' || key === 'provider') {
     if (!text) return '';
     const url = URL.parse(/^https?:\/\//i.test(text) ? text : `http://${text}`);
     if (!url) throw Object.assign(new Error(`"${text}" is not a web address`), { statusCode: 400 });

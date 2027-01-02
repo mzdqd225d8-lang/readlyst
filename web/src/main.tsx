@@ -11,6 +11,7 @@ import { BookPage, OrbitBookPage, SeriesPage } from './Book.tsx';
 import { DiscoverPage } from './Discover.tsx';
 import { LibraryPage, SearchPage } from './Library.tsx';
 import { ListPage, ListsPage } from './Lists.tsx';
+import { GenresPage } from './Genres.tsx';
 import { MakerPage } from './Maker.tsx';
 import { useGlide } from './motion.ts';
 import { AskProvider, Empty, Problem, Spinner } from './parts.tsx';
@@ -84,6 +85,7 @@ function Shell() {
           <Route path="/series/:id" element={<SeriesPage />} />
           <Route path="/lists" element={<ListsPage />} />
           <Route path="/lists/:id" element={<ListPage />} />
+          <Route path="/genres" element={<GenresPage />} />
           <Route path="/m4b" element={<MakerPage />} />
           <Route path="/requests" element={<RequestsPage />} />
           <Route path="/requests/:id" element={<RequestPage />} />

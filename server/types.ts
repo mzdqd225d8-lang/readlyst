@@ -52,6 +52,11 @@ export interface OrbitBook {
   hasCover: boolean;
   coverVersion: string;
   addedAt: string | null;
+  tags: string[];
+  /** Fields BookOrbit must leave as they are, such as "genres". */
+  lockedFields: string[];
+  /** Its files are where BookOrbit expects them. */
+  present: boolean;
 }
 
 /** What the reader typed for a search of their own. */
