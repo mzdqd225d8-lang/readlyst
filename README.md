@@ -34,6 +34,12 @@ Your settings and books are in the `data` folder and stay as they are. **Setting
 
 To build it yourself instead, run `docker build -t ghcr.io/mzdqd225d8-lang/readlyst:latest .` in this folder, then `docker compose up -d`.
 
+## Light mode and your iPhone's Home Screen
+
+**Settings > Appearance** switches between light and dark, or follows the device. Each browser keeps its own choice.
+
+To open Readlyst like an app on an iPhone, open it in Safari, tap **Share**, then **Add to Home Screen**, and leave **Open as Web App** on.
+
 ## Discover without a library
 
 With no books on Hardcover or in BookOrbit, Discover shows what's popular, new and awaited, and lets you browse by genre. Pick a few books you've enjoyed for personal suggestions. As soon as either library has books, those are used instead.

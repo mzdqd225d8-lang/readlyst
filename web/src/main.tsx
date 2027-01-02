@@ -1,8 +1,9 @@
 import '@fontsource-variable/bricolage-grotesque';
 import '@fontsource-variable/figtree';
 import './style.css';
+import './theme.ts';
 import { QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
-import { Compass, Inbox, LibraryBig, ListChecks, ListOrdered, Search, Settings2 } from 'lucide-react';
+import { ChevronLeft, Compass, Inbox, LibraryBig, ListChecks, ListOrdered, Search, Settings2 } from 'lucide-react';
 import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router';
@@ -20,7 +21,7 @@ import { SettingsPage } from './Settings.tsx';
 import { WelcomePage } from './Welcome.tsx';
 
 function Mark() {
-  return <svg viewBox="0 0 38 36" width="26" height="25" aria-hidden><path d="M0 0h8v36H0z" fill="var(--coral)" /><path d="M11 6h7v30h-7z" fill="var(--aqua)" /><path d="m21.6 5.7 7.7-2.1 8 30-7.7 2z" fill="var(--gold)" /></svg>;
+  return <svg viewBox="0 0 38 36" width="26" height="25" aria-hidden><path d="M0 0h8v36H0z" fill="#ff8f6b" /><path d="M11 6h7v30h-7z" fill="#74d4cf" /><path d="m21.6 5.7 7.7-2.1 8 30-7.7 2z" fill="#f0c35e" /></svg>;
 }
 
 function SearchBox() {
@@ -35,6 +36,16 @@ function SearchBox() {
       <Search size={17} aria-hidden /><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Find any book on Hardcover" aria-label="Find any book on Hardcover" />
     </form>
   );
+}
+
+const TOP = ['/', '/library', '/series', '/lists', '/requests'];
+
+/** A Home Screen app has no browser buttons, so pages below the main ones get their own way back. */
+function Leave() {
+  const { pathname, key } = useLocation();
+  const go = useNavigate();
+  if (TOP.includes(pathname) || pathname.startsWith('/settings')) return null;
+  return <button className="icon leave" aria-label="Back" onClick={() => (key === 'default' ? go('/') : go(-1))}><ChevronLeft size={24} aria-hidden /></button>;
 }
 
 function Shell() {
@@ -62,7 +73,7 @@ function Shell() {
       <div className="ambient" aria-hidden />
       <a className="skip" href="#main">Skip to content</a>
       <header className="bar">
-        <Link to="/" className="brand"><Mark />Readlyst</Link>
+        <Leave /><Link to="/" className="brand" aria-label="Readlyst"><Mark /><span>Readlyst</span></Link>
         <nav aria-label="Main" ref={nav}>
           <NavLink to="/" end><Compass size={19} aria-hidden /><span>Discover</span></NavLink>
           <NavLink to="/library"><LibraryBig size={19} aria-hidden /><span>Library</span></NavLink>

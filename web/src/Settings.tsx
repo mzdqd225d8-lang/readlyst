@@ -1,10 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowUpCircle, Bell, Bookmark, Check as CheckIcon, CircleHelp, Compass, Download, ExternalLink, Library, LogOut, Radar, RefreshCw, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { ArrowUpCircle, Bell, Bookmark, Check as CheckIcon, CircleHelp, Compass, Download, ExternalLink, Library, LogOut, Moon, Palette, Radar, RefreshCw, ShieldCheck, Smartphone, Sun, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useParams } from 'react-router';
 import { api, client, mustReenter, type Check, type Settings, type SettingsPage as Page, type State, type Version } from './api.ts';
 import { Problem, Spinner } from './parts.tsx';
 import { Plugins } from './Plugins.tsx';
+import { setTheme, useTheme } from './theme.ts';
 
 const JOIN_LINK = 'https://hardcover.app/join';
 export const TOKEN_LINK = 'https://hardcover.app/account/api/keys/new?scope=read:me:content+read:library+read:catalog+read:vibes+read:lists+write:library';
@@ -19,6 +20,7 @@ const SECTIONS: { key: string; label: string; about: string; icon: typeof Librar
   { key: 'notifications', label: 'Notifications', about: 'Phone, Discord, Telegram', icon: Bell, groups: ['ntfy', 'discord', 'telegram', 'notify'] },
   { key: 'checks', label: 'Checks', about: 'Test everything and the folders', icon: ShieldCheck, groups: [] },
   { key: 'discover', label: 'Discover', about: 'How often it refreshes', icon: Compass, groups: ['discover'] },
+  { key: 'appearance', label: 'Appearance', about: 'Light or dark, Home Screen', icon: Palette, groups: [] },
   { key: 'updates', label: 'Updates', about: 'Version, how to update', icon: ArrowUpCircle, groups: ['updates'] },
 ];
 
@@ -125,6 +127,7 @@ function Form({ page }: { page: Page }) {
         <label>Audiobook formats, best first<input value={(draft.requests!.audioFormats as string[]).join(', ')} onChange={(e) => set('requests', 'audioFormats', e.target.value.toLowerCase().split(/[,\s]+/))} /></label>
       </Service>
           </>}
+          {at.key === 'appearance' && <Appearance />}
           {at.key === 'updates' && <><Updates /><Service group="updates" title="Looking for updates" {...card} intro="Once a day, Readlyst asks GitHub for the number of the newest version. It sends nothing about you or your books, and never updates by itself.">
             <label className="switch"><input type="checkbox" checked={Boolean(draft.updates!.check)} onChange={(e) => set('updates', 'check', e.target.checked)} /><i aria-hidden />Tell me when there’s a new version</label>
           </Service></>}
@@ -137,6 +140,24 @@ function Form({ page }: { page: Page }) {
         </div>
       </div>
     </div>
+  );
+}
+
+const LOOKS = [['light', 'Light', Sun], ['dark', 'Dark', Moon], ['device', 'Auto', Smartphone]] as const;
+
+function Appearance() {
+  const theme = useTheme();
+  return (
+    <>
+      <section className="card appearance"><h2>Look</h2>
+        <div className="tabs" role="group" aria-label="Look">{LOOKS.map(([key, label, Icon]) => <button key={key} type="button" aria-pressed={theme === key} onClick={() => setTheme(key)}><Icon size={16} aria-hidden />{label}</button>)}</div>
+        <p className="muted small">Auto follows this device’s own light or dark setting. The choice is saved on this device only, so your phone and computer can differ.</p>
+      </section>
+      <section className="card"><h2>On your iPhone’s Home Screen</h2>
+        <p className="muted">Readlyst then opens full screen from its own icon, without Safari’s bars.</p>
+        <ol className="home-steps"><li>Open Readlyst in Safari and tap Share.</li><li>Tap <b>Add to Home Screen</b>.</li><li>Leave <b>Open as Web App</b> on, then tap <b>Add</b>.</li></ol>
+      </section>
+    </>
   );
 }
 
