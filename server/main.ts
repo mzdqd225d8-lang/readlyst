@@ -5,6 +5,7 @@ import { setupCode } from './auth.ts';
 import { config } from './config.ts';
 import { cachePrune, db } from './db.ts';
 import { refreshDiscoverIfDue } from './discover.ts';
+import { checkGenres } from './genres.ts';
 import { checkFollowed } from './following.ts';
 import { loadIndex } from './library.ts';
 import { sweepDirect } from './direct.ts';
@@ -31,7 +32,7 @@ console.log(`Readlyst is running on port ${config.port}`);
 const code = setupCode();
 if (code) console.log(`Setup code (enter it when you create your login): ${code}`);
 
-const beat = () => tick().then(checkFollowed).then(announce).then(refreshDiscoverIfDue).then(keepPluginsAlive).then(() => checkVersion()).catch((err) => console.error('tick:', err));
+const beat = () => tick().then(checkFollowed).then(announce).then(refreshDiscoverIfDue).then(keepPluginsAlive).then(() => checkVersion()).then(checkGenres).catch((err) => console.error('tick:', err));
 const timer = setInterval(beat, config.tickSeconds * 1000);
 setInterval(cachePrune, 864e5).unref();
 void beat();

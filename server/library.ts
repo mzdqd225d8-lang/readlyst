@@ -7,7 +7,7 @@ import type { Card, Kind, OrbitBook, Owned, RequestStatus, ShelfCard } from './t
 
 type Row = Record<string, any>;
 interface Shelved { card: Card; shelf: number; myRating: number | null; addedAt: string | null; genres: string[] }
-interface OrbitRow extends OrbitBook { hardcoverId: number | null }
+export interface OrbitRow extends OrbitBook { hardcoverId: number | null }
 
 // ---- in-memory index over the two synced libraries ----
 
@@ -377,6 +377,18 @@ async function sameBook(book: OrbitRow): Promise<{ id: number; readers: number }
     .filter((d) => sharesAuthor(d.author_names ?? [], book.authors) && titleForms(d.title ?? '', d.subtitle).some((f) => forms.includes(f)))
     .map((d) => ({ id: Number(d.id), readers: Number(d.users_count ?? 0) })).sort((a, b) => b.readers - a.readers);
 }
+
+/** Keeps a book here in step with genres and tags just written to BookOrbit, without a whole sync. */
+export function noteLabels(id: number, labels: Pick<OrbitBook, 'genres' | 'tags' | 'lockedFields'>): void {
+  const book = orbit.find((b) => b.id === id);
+  if (!book) return;
+  Object.assign(book, labels);
+  const { hardcoverId, ...data } = book;
+  db.prepare('UPDATE bookorbit_books SET data = ? WHERE id = ?').run(JSON.stringify(data), id);
+}
+
+/** The reader said that this book isn't on Hardcover. */
+export const keptOffHardcover = (id: number): boolean => Boolean(db.prepare('SELECT 1 FROM match_choices WHERE orbit_id = ? AND hardcover_id = 0').get(id));
 
 /** Sets a match by hand: an id, 0 for "not on Hardcover", or null to go back to matching automatically. */
 export function chooseMatch(orbitId: number, hardcoverId: number | null): void {

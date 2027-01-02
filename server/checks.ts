@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { finishedDownloads } from './clients.ts';
 import { config } from './config.ts';
 import { folderProblem } from './importer.ts';
+import { editProblem } from './bookorbit.ts';
 import type { Settings } from './settings.ts';
 
 /** ok is null when there is nothing wrong, but nothing to prove it with either. */
@@ -56,7 +57,13 @@ async function downloadsCheck(problem: string | null, s: Settings): Promise<Chec
   return [own, { ...shared, ok: null, message: 'qBittorrent has no finished downloads yet, so this can only be confirmed after the first one' }];
 }
 
+async function genresCheck(s: Settings): Promise<Check[]> {
+  if (!s.genres.on || !s.bookorbit.apiKey) return [];
+  const problem = await editProblem().catch((err: Error) => err.message);
+  return [{ key: 'genres', name: 'Changing genres in BookOrbit', ok: !problem, message: problem ?? 'The key may edit books' }];
+}
+
 export async function folderChecks(s: Settings): Promise<Check[]> {
   const problems = await folderProblem();
-  return [...(await downloadsCheck(problems.downloads, s)), await dockCheck(problems.dock)];
+  return [...(await downloadsCheck(problems.downloads, s)), await dockCheck(problems.dock), ...(await genresCheck(s))];
 }

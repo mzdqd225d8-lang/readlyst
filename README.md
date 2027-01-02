@@ -16,7 +16,7 @@ Something not arriving? **Settings > Checks** runs the same tests again and says
 | Service | What it needs |
 | --- | --- |
 | Hardcover | A token. The link in Settings opens Hardcover's form with the right permissions ticked. |
-| BookOrbit | Its address and a key from **Settings > You > API keys**. Read access is enough. |
+| BookOrbit | Its address and a key from **Settings > You > API keys**. Read access is enough, unless you use [Genres](#genres). |
 | Prowlarr | Its address and the key from **Settings > General**. |
 | qBittorrent or SABnzbd | Optional. Adds live progress and tells Readlyst exactly when a download is done. Magnet links and torrent plugins need qBittorrent. |
 
@@ -81,6 +81,24 @@ Each book page shows your Hardcover shelf and rating, and changes both. This nee
 ## Matching BookOrbit to Hardcover
 
 Readlyst uses the Hardcover ID stored in BookOrbit, then title and author, then ISBN. Every sync checks the links again: merged duplicates are followed to the entry that was kept, and a link to a near-empty entry moves to a fuller one of the same book. To set a link yourself, open the book and choose **Wrong match?**. That choice is never overridden. **In BookOrbit > No Hardcover match** in the Library lists the rest.
+
+## Genres
+
+**Library > Genres** tidies the genres in BookOrbit. It is off until you turn it on there. Readlyst looks up each book on Hardcover and Goodreads, then suggests genres from one consistent list, with tropes and content warnings as tags. Nothing is written until you press **Apply**, and every change can be undone.
+
+To write changes, BookOrbit's key needs **Read and write** access and the **Edit metadata** permission. A key that only reads is enough to look at the suggestions. To change it, make a new key in BookOrbit and enter it in **Settings > Libraries**.
+
+- Genres a book already has are never taken off. They are only respelled to match the list, so `Sci-Fi` becomes `Science Fiction`. Words that aren't genres, such as `Audiobook` or `Fiction`, are removed.
+- Genres are added only to books that have none or needed tidying, until the book has three. `LGBTQ+` comes on top of that, and is suggested for any book whose genres, tags or sources say so, such as `MM Romance`. Settings can change the number or turn this off.
+- Tags a book already has always stay. Genres and tags that are locked in BookOrbit don't change.
+- **×** leaves a name out of that book for good.
+- New books are looked up after each library sync. **Settings > Genres** can also apply suggestions without review.
+- Goodreads is asked through BookOrbit, so it has to be turned on there under **Settings > Metadata > Providers**. It makes the first check slow, at 5 to 10 seconds a book.
+- If BookOrbit is set to write metadata into your book files, these changes are written there too.
+
+To use your own lists, copy `genres.json`, `tropes.json`, `warnings.json` or `junk.json` from [server/genre-lists](server/genre-lists) to `data/genres` and edit it. Each line is the name you want, then the spellings that should turn into it. Then choose **Look everything up again**.
+
+If you ran the separate BookOrbit Genre Manager before, stop it first, so the two don't suggest different things for the same book. To keep its history, copy its `/data/state.json` to `data/genres/state.json` before you turn this on.
 
 ## Source plugins
 

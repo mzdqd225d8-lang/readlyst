@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowUpCircle, Bell, Bookmark, Check as CheckIcon, CircleHelp, Compass, Download, ExternalLink, Library, LogOut, Moon, Palette, Radar, RefreshCw, ShieldCheck, Smartphone, Sun, TriangleAlert } from 'lucide-react';
+import { ArrowUpCircle, Bell, Bookmark, Check as CheckIcon, CircleHelp, Compass, Download, ExternalLink, Library, LogOut, Moon, Palette, Radar, RefreshCw, ShieldCheck, Smartphone, Sun, Tags, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useParams } from 'react-router';
 import { api, client, mustReenter, type Check, type Settings, type SettingsPage as Page, type State, type Version } from './api.ts';
@@ -17,6 +17,7 @@ const SECTIONS: { key: string; label: string; about: string; icon: typeof Librar
   { key: 'sources', label: 'Sources', about: 'Prowlarr, plugins', icon: Radar, groups: ['prowlarr'] },
   { key: 'downloads', label: 'Downloads', about: 'qBittorrent, SABnzbd', icon: Download, groups: ['qbittorrent', 'sabnzbd'] },
   { key: 'requests', label: 'Requests', about: 'Formats, automatic picks', icon: Bookmark, groups: ['requests'] },
+  { key: 'genres', label: 'Genres', about: 'Tidy genres in BookOrbit', icon: Tags, groups: ['genres'] },
   { key: 'notifications', label: 'Notifications', about: 'Phone, Discord, Telegram', icon: Bell, groups: ['ntfy', 'discord', 'telegram', 'notify'] },
   { key: 'checks', label: 'Checks', about: 'Test everything and the folders', icon: ShieldCheck, groups: [] },
   { key: 'discover', label: 'Discover', about: 'How often it refreshes', icon: Compass, groups: ['discover'] },
@@ -49,7 +50,7 @@ export function useServices(page: Page, onTested?: (group: Group, ok: boolean) =
     hardcover: <Service group="hardcover" title="Hardcover" {...card} intro={<>Book details, your shelves, recommendations, reviews and Vibes. No account yet? <a href={JOIN_LINK} target="_blank" rel="noreferrer">Join Hardcover for free<ExternalLink size={13} aria-hidden /></a>. Then <a href={TOKEN_LINK} target="_blank" rel="noreferrer">create a token with the right permissions<ExternalLink size={13} aria-hidden /></a> and paste it here.</>}>
         {field('hardcover', 'token', 'API token', { type: 'password' })}
       </Service>,
-    bookorbit: <Service group="bookorbit" title="BookOrbit" {...card} intro="Shows what you already have. In BookOrbit, create a key under Settings > You > API keys. Read access is enough.">
+    bookorbit: <Service group="bookorbit" title="BookOrbit" {...card} intro="Shows what you already have. In BookOrbit, create a key under Settings > You > API keys. Read access is enough, unless you use Genres: that needs “Read and write” access and the “Edit metadata” permission.">
         {field('bookorbit', 'url', 'Address', { placeholder: 'http://bookorbit:3000', hint: 'As Readlyst reaches it. On the same Docker network that’s the container name.' })}
         {field('bookorbit', 'publicUrl', 'Address in your browser', { placeholder: 'https://books.example.com', hint: 'For the links that open a book in BookOrbit. Leave empty if it’s the same.' })}
         {field('bookorbit', 'apiKey', 'API key', { type: 'password' })}
@@ -92,6 +93,7 @@ function Form({ page }: { page: Page }) {
   const { section } = useParams();
   const at = SECTIONS.find((s) => s.key === section) ?? SECTIONS[0]!;
   const edited = (group: Group) => JSON.stringify(draft[group]) !== JSON.stringify(page.settings[group]);
+  const toggle = (group: Group, key: string, label: string, hint?: string) => <><label className="switch"><input type="checkbox" checked={Boolean(draft[group]![key])} onChange={(e) => set(group, key, e.target.checked)} /><i aria-hidden />{label}</label>{hint && <small className="muted">{hint}</small>}</>;
   const alert = (s: (typeof SECTIONS)[number]) => (s.groups.some(edited) ? 'Unsaved changes' : s.key === 'checks' && (folders.downloads || folders.dock) ? 'A folder needs attention' : s.key === 'notifications' && page.notifyProblem ? 'Not getting through' : s.key === 'updates' && state.data?.update ? `${state.data.update} is available` : null);
   return (
     <div className="settings">
@@ -128,6 +130,18 @@ function Form({ page }: { page: Page }) {
       </Service>
           </>}
           {at.key === 'appearance' && <Appearance />}
+          {at.key === 'genres' && <Service group="genres" title="Genres" {...card} intro={<>Looks up BookOrbit’s books and suggests tidy genres, with tropes and content warnings as tags. You review them on the <Link to="/genres">Genres page</Link>. Writing them needs a BookOrbit key that may edit metadata.</>}>
+            {toggle('genres', 'on', 'Suggest genres')}
+            <label>Add genres until a book has<select value={String(draft.genres!.maxGenres)} onChange={(e) => set('genres', 'maxGenres', Number(e.target.value))}>{[1, 2, 3, 4, 5, 6, 8, 10].map((n) => <option key={n} value={n}>{n}</option>)}</select><small>Genres a book already has are never taken off, even when there are more.</small></label>
+            {toggle('genres', 'lgbtq', 'Suggest LGBTQ+ for books marked MM, FF and similar', 'It comes on top of the number above.')}
+            {toggle('genres', 'tropes', 'Add tropes as tags', 'Such as Enemies to Lovers or Found Family.')}
+            {toggle('genres', 'warnings', 'Add content warnings as tags', 'They come from readers, so a book without any isn’t certain to be free of them.')}
+            {Boolean(draft.genres!.warnings) && field('genres', 'warningPrefix', 'Text before a content warning', { hint: 'With CW: the tag becomes CW: Violence.' })}
+            {toggle('genres', 'goodreads', 'Ask Goodreads too', 'Through BookOrbit, which has to have Goodreads turned on. This takes 5 to 10 seconds a book. Hardcover alone takes seconds for a whole library.')}
+            {field('genres', 'provider', 'Another source', { placeholder: 'http://romanceio:8080', hint: 'Optional. The address of a metadata provider made for BookOrbit, such as the one for Romance.io. It receives each book’s title and author.' })}
+            {toggle('genres', 'lock', 'Lock genres after writing them', 'A metadata refresh in BookOrbit then leaves them alone.')}
+            {toggle('genres', 'autoApply', 'Apply suggestions without review', 'For books a source knows, including those waiting for review now. You can still undo them.')}
+          </Service>}
           {at.key === 'updates' && <><Updates /><Service group="updates" title="Looking for updates" {...card} intro="Once a day, Readlyst asks GitHub for the number of the newest version. It sends nothing about you or your books, and never updates by itself.">
             <label className="switch"><input type="checkbox" checked={Boolean(draft.updates!.check)} onChange={(e) => set('updates', 'check', e.target.checked)} /><i aria-hidden />Tell me when there’s a new version</label>
           </Service></>}
@@ -196,7 +210,7 @@ export function Checks() {
 }
 
 function Service({ group, title, intro, optional, folds, draft, onSaved, onTested, children }: { group: Group; title: string; intro?: ReactNode; optional?: boolean; folds?: boolean; draft: Draft; onSaved: (saved: Settings, group: Group) => void; onTested?: (group: Group, ok: boolean) => void; children: ReactNode }) {
-  const testable = !['requests', 'discover', 'notify', 'updates'].includes(group);
+  const testable = !['requests', 'genres', 'discover', 'notify', 'updates'].includes(group);
   const save = useMutation({
     mutationFn: async () => {
       const patch = { [group]: draft[group]! };
@@ -212,6 +226,7 @@ function Service({ group, title, intro, optional, folds, draft, onSaved, onTeste
       if (['ntfy', 'discord', 'telegram', 'notify'].includes(group)) void client.invalidateQueries({ queryKey: ['settings'] });
       onTested?.(group, Boolean(test?.ok));
       void client.invalidateQueries({ queryKey: ['state'] });
+      void client.invalidateQueries({ queryKey: ['genre-access'] });
     },
   });
   const result = save.data;

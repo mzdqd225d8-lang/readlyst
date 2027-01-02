@@ -11,6 +11,7 @@ import { config } from './config.ts';
 import { cacheClear, cacheExpire } from './db.ts';
 import { discover, chooseTastes, genreBooks } from './discover.ts';
 import { ServiceError } from './fetch.ts';
+import { changeAll, changeOne, genreAccess, genrePage, genresWaiting, leaveOut, replanGenres, skipGenres, startGenreScan } from './genres.ts';
 import { whoAmI, withFreshAnswers } from './hardcover.ts';
 import { folderProblem } from './importer.ts';
 import { browse, chooseMatch, syncLibraries, syncReport, type LibraryQuery } from './library.ts';
@@ -26,6 +27,7 @@ import { folderChecks, type Check } from './checks.ts';
 import { getRaw, setRaw, maskedSettings, mergeSettings, saveSettings, settings, type Settings } from './settings.ts';
 import { checkVersion, versionReport } from './version.ts';
 import { trackSeries } from './tracker.ts';
+import type { Change } from './genre-rules.ts';
 import type { Kind } from './types.ts';
 
 type Id = { Params: { id: string } };
@@ -81,7 +83,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     if (!signedIn) return { setUp: hasAccount(), signedIn };
     const s = settings();
     return {
-      setUp: true, signedIn, sync: syncReport(), update: versionReport().update, welcome: getRaw<boolean>('welcome') === true,
+      setUp: true, signedIn, sync: syncReport(), update: versionReport().update, welcome: getRaw<boolean>('welcome') === true, genres: { on: s.genres.on, waiting: genresWaiting() },
       connected: { hardcover: Boolean(s.hardcover.token), bookorbit: Boolean(s.bookorbit.url && s.bookorbit.apiKey), prowlarr: Boolean(s.prowlarr.url && s.prowlarr.apiKey), qbittorrent: Boolean(s.qbittorrent.url) },
     };
   });
@@ -110,6 +112,10 @@ export async function buildApp(): Promise<FastifyInstance> {
     if (before.hardcover.token !== after.hardcover.token) cacheClear('hc:');
     if (JSON.stringify([before.hardcover, before.bookorbit]) !== JSON.stringify([after.hardcover, after.bookorbit])) cacheClear('discover:');
     if (JSON.stringify([before.hardcover, before.bookorbit]) !== JSON.stringify([after.hardcover, after.bookorbit])) void syncLibraries();
+    if (JSON.stringify(before.genres) !== JSON.stringify(after.genres)) {
+      replanGenres();
+      if (after.genres.on && !before.genres.on) startGenreScan();
+    }
     return { settings: maskedSettings() };
   });
   app.post<{ Params: { service: string }; Body: Record<string, Record<string, unknown>> }>('/api/settings/test/:service', async (req) => {
@@ -223,6 +229,19 @@ export async function buildApp(): Promise<FastifyInstance> {
   app.post<Id>('/api/requests/:id/retry', async (req) => requests.retry(num(req.params.id)));
   app.post<Id & { Body: { path?: string } }>('/api/requests/:id/files', async (req) => requests.pickFiles(num(req.params.id), String(req.body?.path ?? '')));
   app.delete<Id>('/api/requests/:id', async (req) => { requests.deleteRequest(num(req.params.id)); return { ok: true }; });
+
+  // ---- genres ----
+  const kindOf = (body: unknown): 'apply' | 'undo' => ((body as { undo?: unknown } | null)?.undo === true ? 'undo' : 'apply');
+  app.get<{ Querystring: { status?: string; page?: string } }>('/api/genres', async (req) => genrePage(req.query));
+  app.get('/api/genres/access', async () => genreAccess());
+  app.post<{ Body: { everything?: unknown } | null }>('/api/genres/scan', async (req) => {
+    if (!settings().genres.on) throw Object.assign(new Error('Turn on genre suggestions first'), { statusCode: 400 });
+    return { started: startGenreScan({ everything: req.body?.everything === true }) };
+  });
+  app.post<{ Body: { undo?: unknown } | null }>('/api/genres/all', async (req) => { changeAll(kindOf(req.body)); return { ok: true }; });
+  app.post<Id & { Body: { undo?: unknown; seen?: Change } | null }>('/api/genres/:id', async (req) => changeOne(kindOf(req.body), num(req.params.id), req.body?.seen));
+  app.post<Id & { Body: { skip?: unknown } | null }>('/api/genres/:id/skip', async (req) => { skipGenres(num(req.params.id), req.body?.skip === true); return { ok: true }; });
+  app.post<Id & { Body: { name?: unknown } | null }>('/api/genres/:id/leave-out', async (req) => { leaveOut(num(req.params.id), String(req.body?.name ?? '').slice(0, 200)); return { ok: true }; });
 
   // ---- making M4Bs ----
   app.get('/api/m4b', async () => ({ ready: await m4b.canMake(), jobs: m4b.listJobs() }));
