@@ -80,9 +80,10 @@ function Shell() {
           <NavLink to="/series"><ListChecks size={19} aria-hidden /><span>Series</span></NavLink>
           <NavLink to="/lists"><ListOrdered size={19} aria-hidden /><span>Lists</span></NavLink>
           <NavLink to="/requests"><Inbox size={19} aria-hidden /><span>Requests</span>{waiting > 0 && <em aria-label={`${waiting} need you`}>{waiting}</em>}</NavLink>
-          <NavLink to="/settings"><Settings2 size={19} aria-hidden /><span>Settings</span>{update && <em className="dot" aria-label={`Readlyst ${update} is available`} />}</NavLink>
+          <NavLink to="/settings" className={({ isActive }) => `to-settings ${isActive ? 'active' : ''}`}><Settings2 size={19} aria-hidden /><span>Settings</span>{update && <em className="dot" aria-label={`Readlyst ${update} is available`} />}</NavLink>
         </nav>
         <SearchBox />
+        <NavLink to="/settings" className={({ isActive }) => `icon gear ${isActive ? 'active' : ''}`} aria-label={update ? `Settings. Readlyst ${update} is available` : 'Settings'}><Settings2 size={22} aria-hidden />{update && <em aria-hidden />}</NavLink>
       </header>
       <main id="main">
         <Routes>

@@ -1,12 +1,13 @@
 :root {
   color-scheme: dark;
-  --ink: #0d1517; --deep: #091012; --nav: #091012; --raised: #142023; --lifted: #1c2b2f; --line: #293b40;
+  --ink: #0d1517; --deep: #091012; --raised: #142023; --lifted: #1c2b2f; --line: #293b40;
   --text: #ecf3f1; --soft: #cddad8; --muted: #9db1b0; --coral: #ff8f6b; --aqua: #74d4cf; --gold: #f0c35e; --rose: #f58d98; --violet: #b9a7f2;
   /* Behind dark text or on their own, where the accents stay bright in both looks. */
   --coral-fill: #ff8f6b; --aqua-fill: #74d4cf; --violet-fill: #b9a7f2; --star: #f0c35e; --on-fill: #2b0f05;
   --panel: linear-gradient(170deg, #1b2b2fcc, #132024cc); --edge: inset 0 1px #ffffff12, inset 0 0 0 1px #ffffff08;
   --sheet: #142023e6; --sheet-thin: #142023b3; --tone-share: 30%; --blank: linear-gradient(160deg, #27434a, #17282d); --marker: linear-gradient(#24373c, #1c2b2f);
   --shine: #ffffff14; --shadow: #000; --veil: #ffffff24; --hover: #ffffff0d; --chip: #0d1517b0; --knob: #ecf3f1; --unlit: #ffffff38; --dot: #ffffff59;
+  --glass: #2f4449b8; --glass-edge: inset 0 1px #ffffff2e, inset 0 0 0 1px #ffffff1f, 0 0 0 .5px #0009; --glass-on: #0a1214a6; --alert: #d92d3a;
   --ambient: .5; --glow-light: .45; --glow-hero: 1; --glow-page: .55;
   --display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
   --side: max(clamp(1rem, 4vw, 3.5rem), env(safe-area-inset-left), env(safe-area-inset-right));
@@ -15,12 +16,13 @@
 /* theme.ts says which look is on, also when it follows the device. */
 :root[data-theme=light] {
   color-scheme: light;
-  --ink: #eef4f4; --deep: #e1eaea; --nav: #ffffff; --raised: #ffffff; --lifted: #dfe9e9; --line: #c3d1d2;
+  --ink: #eef4f4; --deep: #e1eaea; --raised: #ffffff; --lifted: #dfe9e9; --line: #c3d1d2;
   --text: #10221f; --soft: #2f4644; --muted: #4a6160; --coral: #a63410; --aqua: #0a6a66; --gold: #7d5700; --rose: #ae2b3d; --violet: #5b3fb8;
   --star: #e09b00;
   --panel: linear-gradient(170deg, #ffffffe6, #fafdfdcc); --edge: 0 1px 2px #17343814, 0 8px 24px -16px #17343840, inset 0 0 0 1px #17343814;
   --sheet: #ffffffe6; --sheet-thin: #ffffffd9; --tone-share: 22%; --blank: linear-gradient(160deg, #cfe3e3, #b4cfd0); --marker: #d9e6e6;
   --shine: #ffffffb3; --shadow: #17343880; --veil: #ffffffa6; --hover: #1734380d; --chip: #ffffffb3; --knob: #ffffff; --unlit: #10221f33; --dot: #10221f40;
+  --glass: #ffffffd1; --glass-edge: inset 0 1px #fff, inset 0 0 0 1px #ffffffa6, 0 0 0 .5px #17343847, 0 4px 18px -8px #17343838; --glass-on: #17343817;
   --ambient: .18; --glow-light: 1.15; --glow-hero: .24; --glow-page: .3;
 }
 *, ::before, ::after { box-sizing: border-box; }
@@ -54,7 +56,7 @@ svg { flex: none; }
 .bar nav em { min-width: 1.25rem; padding: 0 .35rem; border-radius: 99px; background: var(--coral-fill); color: var(--on-fill); font: 700 .75rem/1.25rem 'Figtree Variable', sans-serif; text-align: center; }
 .icon.leave { display: none; }
 @media (display-mode: standalone) { .icon.leave { display: grid; margin: 0 -.35rem 0 -.6rem; } }
-@media (display-mode: standalone) and (max-width: 620px) { .leave + .brand span { display: none; } }
+.icon.gear { display: none; }
 .search { position: relative; margin-left: auto; width: min(20rem, 30vw); }
 .search svg { position: absolute; pointer-events: none; left: .8rem; top: 50%; translate: 0 -50%; color: var(--muted); }
 .search input[type=search]:not([type=checkbox]) { width: 100%; padding-left: 2.5rem; }
@@ -486,16 +488,24 @@ dialog::backdrop { background: #050a0bcc; backdrop-filter: blur(4px); }
   .settings-menu span { display: flex; align-items: center; gap: .45rem; }
   .bar { flex-wrap: wrap; gap: .75rem; }
   .bar .search { flex: 1; width: auto; margin: 0; }
-  .bar nav { position: fixed; z-index: 10; inset: auto 0 0; justify-content: space-around; padding: .4rem .5rem calc(.4rem + env(safe-area-inset-bottom)); background: var(--nav); border-top: 1px solid var(--line); }
-  .bar { backdrop-filter: none; background: var(--ink); }
-  .bar nav::before { inset: .3rem auto calc(.3rem + env(safe-area-inset-bottom)) 0; }
-  .bar nav a { flex-direction: column; gap: .15rem; font-size: .75rem; padding: .35rem .5rem; }
-  .bar nav em { position: absolute; top: 0; right: .7rem; }
-  main { padding-bottom: 7rem; }
+  /* A menu like iOS 27's own: one floating capsule of glass that stays put, with five places. Settings moves to the top. */
+  .bar nav { position: fixed; z-index: 10; inset: auto 1.25rem max(.75rem, env(safe-area-inset-bottom) - .8rem); max-width: 30rem; margin-inline: auto; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; padding: .25rem; border-radius: 99px; background: var(--glass); box-shadow: var(--glass-edge); backdrop-filter: blur(16px) saturate(1.8); }
+  .bar nav::before { inset: .25rem auto .25rem 0; border-radius: 99px; background: var(--glass-on); box-shadow: none; }
+  .bar nav a { flex-direction: column; justify-content: center; gap: .1rem; min-height: 3.4rem; padding: .3rem 0; border-radius: 99px; color: var(--text); font-size: .69rem; font-weight: 600; line-height: 1.2; }
+  .bar nav a svg { width: 23px; height: 23px; }
+  .bar nav a.active { color: var(--coral); } .bar nav a.active svg { fill: currentColor; fill-opacity: .22; }
+  .bar nav a.to-settings { display: none; } .icon.gear { position: relative; display: grid; margin: 0 -.4rem 0 -.25rem; color: var(--text); } .icon.gear.active { color: var(--coral); }
+  .bar nav em { position: absolute; top: .15rem; left: calc(50% + .35rem); background: var(--alert); color: #fff; }
+  .gear em { position: absolute; top: .25rem; right: .2rem; width: .55rem; height: .55rem; border-radius: 50%; background: var(--alert); }
+  /* The glass sits on a layer of its own: on .bar itself it would trap the menu inside the header. */
+  .bar { backdrop-filter: none; background: none; }
+  .bar::before { content: ''; position: absolute; z-index: -1; inset: 0; background: color-mix(in srgb, var(--ink) 86%, transparent); backdrop-filter: blur(18px) saturate(1.4); border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+  main { padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
   .reviews { grid-template-columns: 1fr; gap: 1.5rem; }
 }
 @media (max-width: 620px) {
   .list-row { grid-template-columns: 1.8rem 3.4rem minmax(0, 1fr); gap: .5rem .8rem; padding: .8rem; } .list-state { grid-column: 3; justify-content: flex-start; } .place { font-size: 1.1rem; }
+  .bar .brand span { display: none; }
   .filters .search { margin: 0; width: 100%; } .track { padding: 1.1rem 1.1rem .8rem; } .strip { margin: 1rem -1.1rem 0; padding-inline: 1.1rem; } .chapters li { gap: .5rem; } .chapters small { grid-column: 2; }
   .book-top, .request-head { grid-template-columns: 1fr; } .book-side { grid-column: 1; }
   .book-cover { position: static; width: 10rem; }
@@ -518,3 +528,4 @@ dialog::backdrop { background: #050a0bcc; backdrop-filter: blur(4px); }
 @media (min-width: 861px) and (max-width: 1200px) { .bar { gap: 1rem; } .bar nav { gap: 0; } .bar nav a { padding: .5rem .65rem; } .bar nav a > svg { display: none; } }
 .appearance .tabs { background: var(--ink); display: flex; max-width: 26rem; } .appearance .tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: .45rem; }
 .home-steps { display: grid; gap: .5rem; margin: 0; padding-left: 1.3rem; }
+@media (prefers-reduced-transparency: reduce) { :root { --glass: var(--lifted); } :root[data-theme=light] { --glass: #fff; } }
